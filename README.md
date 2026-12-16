@@ -41,5 +41,64 @@ pertama yang menemukannya. Sentimen menghitung keseimbangan kata positif dan
 negatif dengan negasi sederhana, sehingga belum memahami seluruh konteks.
 
 Struktur saat ini: `data/`, `src/`, `scripts/`, `requirements.txt`, `README.md`.
-`src/metrics.py`, `src/backtester.py`, dan `app.py` disiapkan sebagai placeholder
-untuk tahap berikutnya; dashboard belum dapat dijalankan.
+`src/metrics.py` dan `src/backtester.py` sudah tersedia (Tahap 2).
+`app.py` masih placeholder; dashboard belum dapat dijalankan.
+
+## Metrik dan backtest (Tahap 2)
+
+```python
+import pandas as pd
+from src.database import get_connection
+from src.metrics import calculate_metrics
+from src.backtester import run_backtest
+
+with get_connection() as conn:
+    prices = pd.read_sql_query(
+        'SELECT date, close FROM price_history WHERE ticker = ? ORDER BY date',
+        conn, params=('BBCA.JK',))
+    news = pd.read_sql_query(
+        'SELECT published_at, score FROM news_sentiment WHERE ticker = ?',
+        conn, params=('BBCA.JK',))
+
+print(calculate_metrics(prices, risk_free_rate=0.06))
+result = run_backtest(prices, news, sma_period=20, sentiment_window=7)
+print(result['summary'])
+print(result['trades'])
+# result['curve']: close, sma, sentiment, signal, position, strategy, buy_and_hold
+```
+
+Harga juga boleh berupa Series dengan DatetimeIndex. Data diurutkan, tanggal
+duplikat memakai baris terakhir, harga kosong/nonfinite/nol/negatif dibuang.
+Input harus dipilih untuk satu instrumen. Parameter konfigurasi tidak valid
+menghasilkan `ValueError`.
+
+Output metrik memakai persen, kecuali Sharpe yang berupa rasio. CAGR memakai
+durasi kalender aktual dengan 365,25 hari/tahun. Volatilitas memakai standar
+deviasi sampel return harian dan 252 hari perdagangan/tahun; Sharpe mengikuti
+rumus PRD `(CAGR - risk_free_rate) / volatilitas`. Maximum drawdown bertanda
+negatif. Data kosong menghasilkan `NaN`; satu harga menghasilkan return dan
+drawdown nol. CAGR tanpa durasi, volatilitas dengan kurang dari dua return,
+serta Sharpe dengan volatilitas nol/mendekati nol menghasilkan `NaN`.
+
+Sentimen dikelompokkan per tanggal Asia/Jakarta, dirata-ratakan per hari,
+kemudian rolling mean selama 7 hari kalender (dapat diubah). Hari tanpa berita
+bernilai nol; berita akhir pekan tetap berkontribusi ke window sesi berikutnya.
+Tanggal publikasi kosong atau skor di luar [-1, 1] diabaikan. Timestamp tanpa
+zona waktu dianggap UTC. Sinyal beli: rolling sentimen > 0,1 DAN close > SMA20;
+jual: rolling sentimen < -0,1 ATAU close < SMA20. Threshold bersifat ketat,
+nilai sama mempertahankan posisi, dan jual mendapat prioritas. SMA harus
+memiliki window penuh sebelum bisa membeli. Sinyal di penutupan hari ini
+dieksekusi pada penutupan sesi berikutnya; sinyal terakhir belum dieksekusi.
+
+Simulasi memakai unit pecahan, seluruh modal, tanpa biaya transaksi/slippage
+atau bunga kas. Setiap beli/jual dihitung satu transaksi; tidak ada likuidasi
+paksa di akhir. Buy & Hold membeli pada harga pertama. Data kosong menghasilkan
+kurva kosong, nol transaksi/return, dan modal akhir sama dengan modal awal.
+Riwayat RSS yang baru dikumpulkan hanya mendukung backtest pada periode berita
+tersebut; berita terbaru tidak mengisi sentimen historis yang belum tersedia.
+
+Jalankan tes offline tanpa jaringan:
+
+```powershell
+python -m unittest scripts.test_analytics -v
+```

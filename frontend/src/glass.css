@@ -1,0 +1,147 @@
+/* Glossy glass surfaces with static ambient light; no images required. */
+:root {
+  background: #090f20;
+  color: #edf5ff;
+  --green: #7af5d6;
+  --muted: #a2b4ce;
+  --line: rgba(201, 222, 255, .14);
+  --glass-border: rgba(213, 232, 255, .2);
+  --glass-shadow: 0 18px 45px rgba(2, 6, 21, .23),
+    inset 0 1px 0 rgba(255, 255, 255, .16),
+    inset 0 -1px 0 rgba(255, 255, 255, .025);
+}
+
+body {
+  background:
+    radial-gradient(ellipse at 17% 8%, rgba(44, 115, 141, .30), transparent 45%),
+    radial-gradient(ellipse at 90% 19%, rgba(108, 83, 200, .28), transparent 42%),
+    radial-gradient(ellipse at 64% 78%, rgba(22, 145, 130, .22), transparent 46%),
+    linear-gradient(145deg, #0b1327, #11162d 48%, #0a1825);
+  background-attachment: fixed;
+}
+
+#app { isolation: isolate; }
+main { background: transparent; }
+
+.sidebar {
+  background: linear-gradient(155deg, rgba(192, 226, 255, .095), rgba(13, 23, 43, .62));
+  border-right-color: rgba(216, 237, 255, .20);
+  -webkit-backdrop-filter: blur(32px) saturate(145%);
+  backdrop-filter: blur(32px) saturate(145%);
+  box-shadow: 8px 0 38px rgba(2, 6, 18, .14), inset -1px 0 0 rgba(255, 255, 255, .04);
+}
+
+.panel, .stat {
+  background:
+    linear-gradient(125deg, rgba(230, 245, 255, .105), rgba(219, 231, 255, .025) 46%, rgba(126, 165, 214, .055)),
+    rgba(18, 30, 53, .43);
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  backdrop-filter: blur(24px) saturate(135%);
+  box-shadow: var(--glass-shadow);
+  position: relative;
+}
+
+.panel::before, .stat::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(238, 252, 255, .50) 24%, rgba(232, 222, 255, .18) 66%, transparent);
+}
+
+.stat {
+  background:
+    radial-gradient(ellipse at 95% 0%, rgba(124, 160, 255, .15), transparent 70%),
+    linear-gradient(145deg, rgba(233, 249, 255, .15), rgba(134, 166, 212, .045) 56%),
+    rgba(20, 34, 56, .44);
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.stat:nth-child(2) { background-color: rgba(33, 30, 65, .46); }
+.stat:nth-child(3) { background-color: rgba(25, 47, 65, .46); }
+.stat:nth-child(4) { background-color: rgba(23, 53, 57, .40); }
+.stat:hover { border-color: rgba(192, 234, 255, .40); box-shadow: var(--glass-shadow), 0 0 26px rgba(124, 198, 255, .055); }
+.stat:after {
+  width: 130px; height: 130px; right: -44px; top: -64px;
+  border: 1px solid rgba(229, 246, 255, .14);
+  background: linear-gradient(145deg, rgba(255, 255, 255, .09), transparent 65%);
+  box-shadow: 0 0 0 15px rgba(223, 238, 255, .018), 0 0 0 30px rgba(223, 238, 255, .01);
+}
+.stat strong { text-shadow: 0 2px 24px rgba(166, 210, 255, .14); }
+.stat-label { color: #b8c9df; }
+.stat-label > span { color: #b0cfe3; }
+.stat small, .asset-cell small, .news-title small { color: #a0b4d0; }
+
+.brand-icon {
+  background: linear-gradient(145deg, rgba(178, 255, 229, .26), rgba(58, 169, 148, .08));
+  border-color: rgba(158, 255, 224, .40);
+  box-shadow: inset 0 1px 0 #e0fff659, 0 0 22px #59edc51a;
+}
+.workspace, .secondary, .subtle-pill {
+  background: linear-gradient(130deg, rgba(233, 246, 255, .11), rgba(190, 216, 255, .035));
+  border-color: rgba(216, 234, 255, .21);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), 0 7px 20px rgba(3, 8, 25, .08);
+}
+.workspace-icon { background: rgba(202, 222, 255, .10); border: 1px solid #d3e7ff1a; }
+.pill { background: #80f7d51a; border: 1px solid #a9ffdd26; }
+.nav-item { color: #b0c0d8; border-radius: 10px; }
+.nav-item.active {
+  background: linear-gradient(115deg, rgba(137, 255, 215, .23), rgba(100, 221, 204, .055));
+  border-color: rgba(163, 255, 222, .32);
+  box-shadow: inset 0 1px 0 rgba(214, 255, 244, .17), 0 4px 16px #0b302a22;
+}
+.nav-item:hover { background-color: #d5ecff0a; }
+.nav-dot { box-shadow: 0 0 9px #8cffe3b3; }
+
+input, select {
+  background: linear-gradient(155deg, rgba(255, 255, 255, .035), transparent), rgba(6, 17, 36, .33);
+  border-color: rgba(207, 229, 255, .21);
+  box-shadow: inset 0 2px 7px rgba(2, 7, 23, .2), 0 1px 0 rgba(255, 255, 255, .045);
+  color: #edf5ff;
+  border-radius: 9px;
+}
+select option { background: #16233b; color: #edf5ff; }
+input[type=range] { box-shadow: none; background: transparent; }
+label, .breadcrumb, .sidebar-note small, .eyebrow { color: #a6b9d2; }
+button.primary {
+  background: linear-gradient(180deg, #bbffeb 0%, #7cf3d5 48%, #53d9c1 100%);
+  border-color: #caffedb3;
+  box-shadow: inset 0 1px 0 #ffffffc2, inset 0 -2px 0 #278b7355, 0 6px 22px #3fe3bd26;
+  border-radius: 10px;
+}
+button.primary:hover { background: linear-gradient(180deg, #d7fff4, #8df9de 52%, #66e5cc); }
+.secondary:hover { background-color: #b5e8ed14; }
+
+th { background: rgba(4, 13, 32, .22); color: #b0c2da; }
+td { border-bottom-color: rgba(203, 225, 255, .085); }
+tbody tr:hover { background: rgba(214, 239, 255, .045); }
+.score, .badge { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
+.asset-cell > span { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .13), 0 3px 8px #00000012; }
+.panel-heading p, .parameters p, .page-heading p { color: #a4b8d1; }
+.panel-heading > svg { color: #a1bcd2; }
+.footnote, .main-footer, .sidebar > footer { color: #9aaec7; }
+.top-label { color: #9aafc6; }
+.prose { color: #bbcae0; }
+.prose code { background: #061d2366; border: 1px solid #b6ffe318; }
+.notice { -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: inset 0 1px 0 #ffffff0a; }
+.demo { background: linear-gradient(110deg, #c3a36419, #ac97520b); color: #e5cf96; border-color: #e1c99236; }
+.live { background: linear-gradient(110deg, #7cebc61a, #62a8af0a); color: #adebd3; border-color: #a8ffe12e; }
+.error { background: #70283a55; border-color: #f2a0af50; color: #ffd1db; }
+.job { color: #afc1d9; }
+.job p { background: #07142b66; }
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sidebar { background-color: #132238; }
+  .panel, .stat { background-color: #1b2a40; }
+}
+@media (max-width: 760px) {
+  body { background-attachment: scroll; }
+  .sidebar { border-bottom-color: var(--glass-border); }
+  .panel, .stat { -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  .panel { border-radius: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

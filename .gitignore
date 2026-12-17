@@ -2,3 +2,7 @@
 __pycache__/
 *.pyc
 data/*.db*
+node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/

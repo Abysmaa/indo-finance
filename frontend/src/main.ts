@@ -1,0 +1,155 @@
+import { Chart, registerables, type ChartConfiguration } from 'chart.js';
+import { createIcons, Activity, ArrowUpRight, BarChart3, BookOpen, ChevronRight, CircleHelp, Globe, LayoutDashboard, Newspaper, RefreshCw, ShieldCheck, SlidersHorizontal, TrendingUp, Wallet } from 'lucide';
+import './style.css';
+import './glass.css';
+
+Chart.register(...registerables);
+Chart.defaults.color = '#b1c2d8';
+Chart.defaults.font.family = 'Inter, ui-sans-serif, system-ui, sans-serif';
+Chart.defaults.borderColor = 'rgba(204, 224, 255, 0.10)';
+const icons = {Activity, ArrowUpRight, BarChart3, BookOpen, ChevronRight, CircleHelp, Globe, LayoutDashboard, Newspaper, RefreshCw, ShieldCheck, SlidersHorizontal, TrendingUp, Wallet};
+const palette = ['#45dec0', '#6b9fff', '#bc96ff', '#f2c878', '#ef8caa'];
+interface Metric { ticker: string; total_return_pct: number|null; cagr_pct: number|null; volatility_pct: number|null; sharpe_ratio: number|null; max_drawdown_pct: number|null }
+interface Point { date: string; [key: string]: number|string|null }
+interface News {title: string; description: string; source: string; url: string|null; published_at: string; day: string; score: number; label: string}
+interface Summary {final_value: number; total_return_pct: number; trades: number}
+interface Job {running: boolean; errors?: Record<string,string>}
+interface Dashboard {demo: boolean; assets: Record<string,string>; ticker: string; last_date: string|null; missing_assets: string[]; metrics: Metric[]; normalized: Point[]; curve: Point[]; news: News[]; news_count: number; price_count: number; summary: {buy_and_hold: Summary; strategy: Summary}; trades: {date:string;action:string;price:number;units:number}[]; status: Record<string,Job>}
+const assetNames: Record<string,string> = {'BBCA.JK':'Bank Central Asia','BBRI.JK':'Bank Rakyat Indonesia','BMRI.JK':'Bank Mandiri','^JKSE':'IHSG','GC=F':'Emas · IDR/troy ounce'};
+const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+const num = (n: number|null|undefined, suffix = '') => n == null || !Number.isFinite(n) ? '—' : n.toLocaleString('id-ID',{maximumFractionDigits:2}) + suffix;
+const money = (n: number) => 'Rp ' + n.toLocaleString('id-ID',{maximumFractionDigits:0});
+const day = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+const dateLabel = (value: string) => new Date(value).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Jakarta'});
+const icon = (name: string) => `<i data-lucide="${name}"></i>`;
+let data: Dashboard|null = null;
+let active = 0;
+let charts: Chart[] = [];
+let busy = false;
+let pending = false;
+const now = new Date(); const past = new Date(now); past.setFullYear(past.getFullYear()-3);
+document.querySelector('#app')!.innerHTML = `
+<aside class="sidebar"><a class="brand" href="/"> <span class="brand-icon">${icon('activity')}</span><span>IndoInvest<small>S E N T I N E L</small></span></a>
+<div class="workspace"><span class="workspace-icon">IS</span><div>Investment workspace<small>Personal analytics</small></div><span class="pill">PRO</span></div>
+<p class="eyebrow nav-label">WORKSPACE</p><nav aria-label="Navigasi utama">${['Overview','Radar Berita','Simulasi Strategi','Metodologi'].map((s,i)=>`<button class="nav-item ${i===0?'active':''}" data-tab="${i}">${icon(['layout-dashboard','newspaper','trending-up','book-open'][i])}<span>${s}</span>${i===0?'<span class="nav-dot"></span>':''}</button>`).join('')}</nav>
+<form id="filters"><div class="filter-heading"><p class="eyebrow">FILTER ANALISIS</p>${icon('sliders-horizontal')}</div>
+<label>Aset utama<select name="ticker">${Object.entries(assetNames).map(([t,n])=>`<option value="${t}">${t} · ${n}</option>`).join('')}</select></label>
+<label>Dari tanggal<input type="date" name="start" value="${day(past)}" max="${day(now)}" required></label>
+<label>Sampai tanggal<input type="date" name="end" value="${day(now)}" max="${day(now)}" required></label>
+<label class="range-label">Risk-free rate <strong id="risk-value">6%</strong><input name="risk_free" type="range" min="0" max="15" step="0.25" value="6"></label>
+<label>Sumber data<select name="mode"><option value="market">Data pasar</option><option value="demo">Demo simulasi</option></select></label>
+<button class="primary full" type="submit">Terapkan filter ${icon('arrow-up-right')}</button></form>
+<div class="sidebar-note">${icon('shield-check')}<div>Data, bukan spekulasi.<small>Analisis untuk keputusan yang lebih terukur.</small></div></div>
+<footer>${icon('globe')} Pasar Indonesia <span>WIB</span></footer></aside>
+<main><header class="topbar"><div class="breadcrumb">Workspace ${icon('chevron-right')} <span id="crumb">Overview</span></div><span class="top-label">INDONESIA INVESTMENT INTELLIGENCE</span></header>
+<section class="page-heading"><div><div class="eyebrow green">YOUR MARKET, IN PERSPECTIVE</div><h1 id="page-title">Perbandingan Investasi<span>.</span></h1><p id="page-subtitle">Kenali performa, pahami risiko, temukan perspektif baru.</p></div><button id="refresh" class="secondary">${icon('refresh-cw')} Perbarui data</button></section>
+<div id="notice" aria-live="polite"></div><div id="error" role="alert"></div><div id="job-status"></div>
+<section id="stats" class="stats"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></section>
+<div id="content" aria-live="polite"><div class="empty">Menyiapkan ruang analisis Anda…</div></div>
+<footer class="main-footer"><span>◈ IndoInvest Sentinel <span class="muted">/ Investment analytics</span></span><span>Untuk edukasi. Bukan saran investasi.</span></footer></main>`;
+const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+const form = $('#filters') as HTMLFormElement;
+let parameters = new URLSearchParams();
+function readFilters() {
+  parameters = new URLSearchParams(new FormData(form) as unknown as Record<string,string>);
+  parameters.set('risk_free', String(Number(parameters.get('risk_free'))/100));
+  for(const [key,value] of Object.entries(strategy)) parameters.set(key,String(value));
+}
+const strategy = {sma:20,window:7,threshold:.1};
+function draw(id: string, config: ChartConfiguration) {
+  const canvas = document.querySelector<HTMLCanvasElement>('#'+id);
+  if(canvas) charts.push(new Chart(canvas, config));
+}
+const chartOptions = {responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'bottom' as const, labels:{usePointStyle:true,boxWidth:7,padding:20}}}, scales:{x:{grid:{display:false},ticks:{maxTicksLimit:7}}, y:{grid:{color:'#1b2836'},ticks:{maxTicksLimit:6}}}};
+function line(id: string, points: Point[], keys: string[], labels: string[]) {
+  draw(id,{type:'line',data:{labels:points.map(p=>dateLabel(p.date)),datasets:keys.map((k,i)=>({label:labels[i],data:points.map(p=>p[k] as number|null),borderColor:palette[i],backgroundColor:palette[i]+'15',borderWidth:2,pointRadius:0,pointHitRadius:10,tension:.12,spanGaps:false}))},options:chartOptions});
+}
+function card(label: string, value: string, detail: string, symbol: string, extra='') {
+  return `<article class="stat"><div class="stat-label">${label}<span>${icon(symbol)}</span></div><strong>${value}</strong><small class="${extra}">${detail}</small></article>`;
+}
+function panel(title: string, subtitle: string, body: string, extra='') {
+  return `<section class="panel ${extra}"><div class="panel-heading"><div><h2>${title}</h2><p>${subtitle}</p></div>${icon('arrow-up-right')}</div>${body}</section>`;
+}
+function table(headers: string[], rows: string[][]) {
+  return `<div class="table-scroll"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${headers.length}" class="empty">Belum ada data pada rentang ini.</td></tr>`}</tbody></table></div>`;
+}
+function metricTable() {
+  return table(['Instrumen','Total Return','CAGR','Volatilitas','Sharpe Ratio','Max Drawdown'],data!.metrics.map((m,i)=>[
+    `<div class="asset-cell"><span style="--asset:${palette[i]}">${esc(m.ticker.slice(0,2).replace('^','I'))}</span><div><b>${esc(m.ticker)}</b><small>${esc(assetNames[m.ticker])}</small></div></div>`,
+    `<span class="${(m.total_return_pct??0)>=0?'green':'red'}">${num(m.total_return_pct,'%')}</span>`,num(m.cagr_pct,'%'),num(m.volatility_pct,'%'),`<span class="score">${num(m.sharpe_ratio)}</span>`,`<span class="red">${num(m.max_drawdown_pct,'%')}</span>`]));
+}
+function render() {
+  if(!data) return;
+  charts.forEach(c=>c.destroy()); charts=[];
+  const d=data;
+  const names=['Perbandingan Investasi','Radar Berita & Sentimen','Simulasi Strategi','Metodologi & Disclaimer'];
+  $('#page-title').innerHTML = names[active]+'<span>.</span>';
+  $('#crumb').textContent=['Overview','Radar Berita','Simulasi Strategi','Metodologi'][active];
+  $('#page-subtitle').textContent=['Kenali performa, pahami risiko, temukan perspektif baru.',`Baca cerita di balik pergerakan ${d.ticker}.`,'Uji ide investasi Anda dengan data dan aturan yang terukur.','Transparansi di balik setiap angka dan sinyal.'][active];
+  document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b=>{b.classList.toggle('active',Number(b.dataset.tab)===active);b.setAttribute('aria-current',Number(b.dataset.tab)===active?'page':'false');});
+  $('#notice').innerHTML=d.demo?`<div class="notice demo"><span class="dot"></span><b>MODE DEMO</b><span>Harga dan berita sintetis untuk demonstrasi. Bukan data pasar.${parameters.get('mode')==='market'?' Data pasar tampil otomatis setelah tersedia.':''}</span></div>`:`<div class="notice live"><span class="dot"></span><b>DATA PASAR</b><span>Harga terakhir ${d.last_date?dateLabel(d.last_date):'—'} · Cache lokal${d.missing_assets.length?' · Belum tersedia: '+esc(d.missing_assets.join(', ')):''}</span></div>`;
+  const current=d.metrics.find(m=>m.ticker===d.ticker);
+  $('#stats').innerHTML = active===2 ?
+    card('Buy & Hold',money(d.summary.buy_and_hold.final_value),`${num(d.summary.buy_and_hold.total_return_pct,'%')} total return`,'wallet')+
+    card('Sentimen + SMA',money(d.summary.strategy.final_value),`${num(d.summary.strategy.total_return_pct,'%')} total return`,'trending-up')+
+    card('Selisih nilai akhir',money(d.summary.strategy.final_value-d.summary.buy_and_hold.final_value),'Terhadap Buy & Hold','bar-chart-3')+
+    card('Transaksi strategi',String(d.summary.strategy.trades),'Setiap beli / jual = 1 transaksi','activity') :
+    card('Instrumen investasi',String(d.metrics.length).padStart(2,'0'),'Saham · indeks · emas','layout-dashboard')+
+    card('Return aset utama',num(current?.total_return_pct,'%'),esc(d.ticker)+' · periode terpilih','trending-up',(current?.total_return_pct??0)>=0?'green':'red')+
+    card('Berita terpantau',d.news_count.toLocaleString('id-ID'),`${d.news.length} berita terkait ${esc(d.ticker)}`,'newspaper')+
+    card('Risk-free rate',num(Number(parameters.get('risk_free'))*100,'%'),'Asumsi imbal hasil tahunan','shield-check');
+  if(active===0) {
+    $('#content').innerHTML=`<div class="section-label"><h2>Gambaran pasar</h2><span class="subtle-pill">${esc(parameters.get('start'))} — ${esc(parameters.get('end'))}</span></div><div class="chart-grid">${panel('Pertumbuhan investasi','Dibandingkan pada basis yang sama: indeks 100.', '<div class="chart"><canvas id="growth"></canvas></div>')}${panel('Risiko vs. imbal hasil','Sumbu X: volatilitas · Sumbu Y: CAGR', '<div class="chart"><canvas id="risk"></canvas></div>')}</div>${panel('Performa instrumen','Angka pada periode terpilih. Sharpe lebih tinggi menunjukkan return relatif risiko yang lebih baik.',metricTable())}<p class="footnote">Emas dalam IDR per troy ounce · IHSG dalam poin · Normalisasi dimulai pada tanggal bersama pertama.</p>`;
+    line('growth',d.normalized,Object.keys(d.assets),Object.keys(d.assets));
+    const points=d.metrics.filter(m=>m.cagr_pct!=null&&m.volatility_pct!=null);
+    draw('risk',{type:'scatter',data:{datasets:points.map((m,i)=>({label:`${m.ticker} · Sharpe ${num(m.sharpe_ratio)}`,data:[{x:m.volatility_pct!,y:m.cagr_pct!}],backgroundColor:m.sharpe_ratio==null?'#8b9db0':`hsl(${Math.max(0,Math.min(160,80+m.sharpe_ratio*40))},65%,65%)`,pointRadius:9,pointHoverRadius:12,borderColor:palette[i]}))},options:{...chartOptions,scales:{x:{title:{display:true,text:'Volatilitas (%)'},grid:{color:'#1b2836'}},y:{title:{display:true,text:'CAGR (%)'},grid:{color:'#1b2836'}}}}});
+  } else if(active===1) {
+    $('#content').innerHTML=`<div class="chart-grid">${panel('Distribusi sentimen',`Berita terkait ${esc(d.ticker)} pada periode terpilih.`, '<div class="chart"><canvas id="sentiment"></canvas></div>')}${panel('Harga & jejak berita','Marker berita pada tanggal perdagangan yang sama.', '<div class="chart"><canvas id="news-price"></canvas></div>')}</div>${panel('Kabar terbaru','Judul, sumber, dan sentimen dalam satu tempat.',`<label class="search-label"><input id="search" placeholder="Cari judul atau sumber berita…" aria-label="Cari berita"></label><div id="news-table"></div>`)}<p class="footnote">Waktu publikasi dalam WIB. Berita hari libur tetap ada di tabel, tanpa dipindahkan ke harga sebelumnya.</p>`;
+    draw('sentiment',{type:'bar',data:{labels:['Positif','Netral','Negatif'],datasets:[{label:'Jumlah berita',data:['Positif','Netral','Negatif'].map(l=>d.news.filter(n=>n.label===l).length),backgroundColor:['#45dec0','#8194aa','#f08b9c'],borderRadius:6,barPercentage:.5}]},options:chartOptions});
+    draw('news-price',{type:'line',data:{labels:d.curve.map(p=>dateLabel(p.date)),datasets:[{label:'Harga penutupan',data:d.curve.map(p=>p.close as number),borderColor:'#6b9fff',pointRadius:0,borderWidth:2},...['Positif','Negatif'].map((label,i)=>({label,data:d.curve.map(p=>d.news.some(n=>n.label===label&&n.day.slice(0,10)===p.date.slice(0,10))?p.close as number:null),borderColor:i?'#f08b9c':'#45dec0',backgroundColor:i?'#f08b9c':'#45dec0',showLine:false,pointRadius:4}))]},options:chartOptions});
+    newsTable(''); $('#search').addEventListener('input',e=>newsTable((e.target as HTMLInputElement).value));
+  } else if(active===2) {
+    $('#content').innerHTML=`<section class="panel parameters"><div><h2>Atur strategi Anda</h2><p>Modal awal Rp10.000.000 · ${esc(d.ticker)}</p></div><form id="strategy"><label>Periode SMA<input name="sma" type="number" min="2" max="100" value="${strategy.sma}" required></label><label>Rolling sentimen (hari)<input name="window" type="number" min="1" max="30" value="${strategy.window}" required></label><label>Ambang sentimen (±)<input name="threshold" type="number" min="0" max="1" step=".05" value="${strategy.threshold}" required></label><button class="primary" type="submit">Jalankan simulasi ${icon('arrow-up-right')}</button></form></section>${panel('Dua strategi, satu titik awal','Buy & Hold dibandingkan dengan strategi berbasis sentimen dan tren.', '<div class="chart tall"><canvas id="simulation"></canvas></div>')}<p class="footnote">${d.news.length} berita dalam periode. Hari tanpa berita netral; riwayat berita sebelum periode hanya dipakai untuk rolling window awal. Sinyal dieksekusi pada penutupan sesi berikutnya, tanpa biaya transaksi.</p>${panel('Riwayat transaksi',`${d.summary.buy_and_hold.trades} transaksi Buy & Hold · ${d.trades.length} transaksi strategi`,table(['Tanggal','Aksi','Harga','Unit'],d.trades.map(t=>[dateLabel(t.date),`<span class="badge ${t.action==='BUY'?'positive':'negative'}">${t.action}</span>`,num(t.price),num(t.units)])))}`;
+    line('simulation',d.curve,['buy_and_hold','strategy'],['Buy & Hold','Sentimen + SMA']);
+    $('#strategy').addEventListener('submit',e=>{e.preventDefault();const f=new FormData(e.target as HTMLFormElement);strategy.sma=Number(f.get('sma'));strategy.window=Number(f.get('window'));strategy.threshold=Number(f.get('threshold'));readFilters();void load();});
+  } else {
+    $('#content').innerHTML=`<div class="method-grid">${panel('01 / Mengukur performa','Rumus yang dapat diperiksa kembali.',`<div class="prose"><h3>Total Return</h3><code>(harga akhir / harga awal − 1) × 100%</code><h3>CAGR</h3><code>((akhir / awal)^(365,25 / hari) − 1) × 100%</code><h3>Volatilitas tahunan</h3><code>std sampel return harian × √252</code><h3>Sharpe Ratio</h3><code>(CAGR − risk-free rate) / volatilitas</code><h3>Maximum Drawdown</h3><code>min(harga / puncak berjalan − 1)</code><p>Rasio dihitung dalam desimal. Hasil tidak terdefinisi ditampilkan sebagai —, tanpa NaN atau infinity.</p></div>`)}${panel('02 / Membaca sinyal','Aturan sederhana, asumsi transparan.',`<div class="prose"><h3>Sentimen finansial Indonesia</h3><p>Lexicon dan negasi sederhana menghasilkan skor −1 sampai +1. Skor positif, nol, dan negatif menentukan label. Skor berita dirata-ratakan per tanggal WIB, lalu rolling mean kalender. Hari tanpa berita bernilai nol.</p><h3>Kapan membeli?</h3><p>Rolling sentimen &gt; ambang dan harga penutupan &gt; SMA. SMA menunggu window penuh.</p><h3>Kapan menjual?</h3><p>Sentimen &lt; −ambang atau harga penutupan &lt; SMA. Sinyal hari ini dieksekusi pada penutupan sesi berikutnya.</p><h3>Asumsi simulasi</h3><p>Unit pecahan, seluruh modal, tanpa biaya/slippage/bunga kas. Posisi terbuka dinilai pada harga terakhir, tanpa likuidasi paksa.</p></div>`)}</div>${panel('03 / Sumber & batasan','Kenali konteks sebelum menarik kesimpulan.',`<div class="prose"><p>Harga adjusted close dari Yahoo Finance dan berita Google News RSS Indonesia. Kalender pasar diselaraskan dengan forward-fill, tanpa backward-fill atau pengisian nol.</p><p>GC=F × USDIDR=X adalah futures emas dalam <b>IDR per troy ounce</b>, tidak dibagi 31,1035. Bukan harga Antam per gram. IHSG dalam poin.</p><p>Cakupan RSS dapat lebih pendek dari riwayat harga. Tanggal publikasi belum tentu sama dengan waktu pertama berita tersedia. Backtest belum membuktikan performa investasi riil. Mode demo menggunakan harga dan berita sintetis, tidak disimpan sebagai data pasar.</p></div>`)}<div class="notice demo"><b>DISCLAIMER</b> Aplikasi untuk edukasi dan portofolio analisis data, bukan saran keuangan profesional.</div>`;
+  }
+  if(!d.price_count&&active!==3) $('#content').insertAdjacentHTML('afterbegin','<div class="notice demo">Tidak ada harga pada rentang ini. Perluas filter tanggal atau perbarui data.</div>');
+  createIcons({icons});
+}
+function newsTable(query: string) {
+  const list=data!.news.filter(n=>(n.title+' '+n.source).toLowerCase().includes(query.toLowerCase()));
+  $('#news-table').innerHTML=table(['Berita','Publikasi (WIB)','Sentimen','Skor'],list.map(n=>{
+    const validLink=n.url&&/^https?:\/\//i.test(n.url);
+    return [`<div class="news-title">${validLink?`<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)} ↗</a>`:esc(n.title)}<small>${esc(n.source)}</small></div>`,dateLabel(n.published_at),`<span class="badge ${n.label==='Positif'?'positive':n.label==='Negatif'?'negative':'neutral'}">${esc(n.label)}</span>`,num(n.score)];
+  }));
+}
+async function load() {
+  if(busy){pending=true;return;}
+  busy=true; $('#error').textContent=''; $('main').setAttribute('aria-busy','true');
+  try {
+    const response=await fetch('/api/dashboard?'+parameters,{signal:AbortSignal.timeout(20000)});
+    if(!response.ok){const body=await response.json();throw new Error(typeof body.detail==='string'?body.detail:'Filter tidak valid. Periksa tanggal dan parameter.');}
+    data=await response.json();render();await pollStatus();
+  } catch(e) {$('#error').innerHTML=`<div class="notice error">${esc(e instanceof Error?e.message:'Gagal mengambil data.')} Silakan coba lagi.</div>`;}
+  finally {busy=false;$('main').removeAttribute('aria-busy');if(pending){pending=false;void load();}}
+}
+async function pollStatus() {
+  try {
+    const response=await fetch('/api/status',{signal:AbortSignal.timeout(5000)});if(!response.ok)return;
+    const states:Record<string,Job>=await response.json();
+    $('#job-status').innerHTML=Object.entries(states).map(([name,s])=>s.running?`<div class="job"><span class="dot pulse"></span>${esc(name)} sedang diperbarui di latar belakang…</div>`:s.errors&&Object.keys(s.errors).length?`<details class="job"><summary>${esc(name)}: sebagian sumber belum tersedia. Cache tetap dipakai.</summary><p>${esc(Object.entries(s.errors).map(([k,v])=>k+': '+v).join(' · '))}</p></details>`:'').join('');
+  } catch { /* Main request reports connection errors; status polling is best effort. */ }
+}
+document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b=>b.addEventListener('click',()=>{active=Number(b.dataset.tab);render();}));
+form.addEventListener('submit',e=>{e.preventDefault();readFilters();void load();});
+form.querySelector('[name=risk_free]')!.addEventListener('input',e=>{$('#risk-value').textContent=(e.target as HTMLInputElement).value+'%';});
+$('#refresh').addEventListener('click',async()=>{
+  const button=$<HTMLButtonElement>('#refresh');button.disabled=true;
+  try {const r=await fetch('/api/refresh',{method:'POST',signal:AbortSignal.timeout(10000)});if(!r.ok)throw new Error('Pembaruan gagal dimulai');await pollStatus();}
+  catch(e){$('#error').innerHTML=`<div class="notice error">${esc(e instanceof Error?e.message:'Pembaruan gagal')}</div>`;}
+  finally{button.disabled=false;}
+});
+readFilters();createIcons({icons});void load();
+setInterval(()=>{if(document.hidden||busy)return;if(data&&Object.values(data.status).some(s=>s.running)){void load();}else{void pollStatus().then(()=>{if(data?.demo&&parameters.get('mode')==='market')void load();});}},10000);

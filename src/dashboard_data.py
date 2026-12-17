@@ -1,4 +1,4 @@
-"""Dashboard data loading and background ingestion (no Streamlit UI calls)."""
+"""Dashboard data loading, background ingestion, and synthetic demo data."""
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 

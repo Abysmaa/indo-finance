@@ -1,0 +1,42 @@
+import { test, expect } from '@playwright/test';
+
+test('dashboard filters, four pages, charts, and simulation',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto('/');
+  await expect(page.locator('#content canvas').first()).toBeVisible();
+  await page.locator('select[name=mode]').selectOption('demo');
+  await page.getByRole('button',{name:'Terapkan filter'}).click();
+  await expect(page.locator('#notice')).toContainText('MODE DEMO');
+  await expect(page.locator('#content canvas')).toHaveCount(2);
+  await expect(page.locator('tbody tr')).toHaveCount(5);
+  await page.getByRole('button',{name:'Radar Berita',exact:true}).click();
+  await expect(page.locator('#page-title')).toContainText('Radar Berita');
+  await expect(page.locator('#content canvas')).toHaveCount(2);
+  await page.getByRole('textbox',{name:'Cari berita'}).fill('no-matching-headline-xyz');
+  await expect(page.locator('#news-table')).toContainText('Belum ada data');
+  await page.getByRole('button',{name:'Simulasi Strategi',exact:true}).click();
+  await expect(page.locator('#simulation')).toBeVisible();
+  await page.locator('input[name=sma]').fill('5');
+  await page.getByRole('button',{name:'Jalankan simulasi'}).click();
+  await expect(page.locator('main')).not.toHaveAttribute('aria-busy','true');
+  await page.getByRole('button',{name:'Metodologi',exact:true}).click();
+  await expect(page.locator('#content')).toContainText('IDR per troy ounce');
+  await page.locator('select[name=ticker]').selectOption('GC=F');
+  await page.getByRole('button',{name:'Terapkan filter'}).click();
+  await expect(page.locator('main')).not.toHaveAttribute('aria-busy','true');
+  await page.getByRole('button',{name:'Overview',exact:true}).click();
+  await expect(page.locator('#stats')).toContainText('GC=F');
+  expect(errors).toEqual([]);
+});
+
+test('mobile layout and empty interval',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await expect(page.locator('#content canvas').first()).toBeVisible();
+  await page.locator('input[name=start]').fill('2000-01-01');
+  await page.locator('input[name=end]').fill('2000-01-02');
+  await page.getByRole('button',{name:'Terapkan filter'}).click();
+  await expect(page.locator('#content')).toContainText('Tidak ada harga');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+});

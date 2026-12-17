@@ -1,17 +1,18 @@
 """Risk/return metrics for one dated adjusted-close series.
 
 Percentage outputs use percentage points (6 means 6%); risk_free_rate is a
-decimal (0.06). Undefined metrics are NaN, never infinity.
+decimal (0.06). Undefined/unrepresentable metrics are None, never NaN/inf.
 """
 import numpy as np
 import pandas as pd
 
 
 def prepare_prices(prices):
-    """Sort dates, keep last duplicate, drop nonfinite/nonpositive closes.
+    """Sort dates, keep last duplicate, forward-fill missing/invalid closes.
 
     Accept a Series with DatetimeIndex or a DataFrame with date/close columns.
-    No filling is performed here. A frame must contain only one instrument.
+    Leading gaps are dropped, never backward-filled. Dates absent from the
+    input are not invented. A frame must contain only one instrument.
     """
     if prices is None or len(prices) == 0:
         return pd.Series(dtype=float, index=pd.DatetimeIndex([]), name='close')
@@ -32,7 +33,7 @@ def prepare_prices(prices):
     values.index = values.index.normalize()
     values = values[~values.index.isna()]
     values = values[~values.index.duplicated(keep='last')].sort_index()
-    return values.where(np.isfinite(values) & (values > 0)).dropna().rename('close')
+    return values.where(np.isfinite(values) & (values > 0)).ffill().dropna().rename('close')
 
 
 def calculate_metrics(prices, risk_free_rate=0.06, trading_days=252):
@@ -46,21 +47,21 @@ def calculate_metrics(prices, risk_free_rate=0.06, trading_days=252):
     if not np.isfinite(trading_days) or trading_days <= 0:
         raise ValueError('trading_days harus positif')
     result = dict.fromkeys(('total_return_pct', 'cagr_pct', 'volatility_pct',
-                            'sharpe_ratio', 'max_drawdown_pct'), float('nan'))
+                            'sharpe_ratio', 'max_drawdown_pct'), None)
     close = prepare_prices(prices)
     if close.empty:
         return result
     with np.errstate(over='ignore', divide='ignore', invalid='ignore'):
-        growth = close.iloc[-1] / close.iloc[0]
-        result['total_return_pct'] = (growth - 1) * 100
+        log_growth = np.log(close.iloc[-1]) - np.log(close.iloc[0])
+        result['total_return_pct'] = np.expm1(log_growth) * 100
         result['max_drawdown_pct'] = (close / close.cummax() - 1).min() * 100
         days = (close.index[-1] - close.index[0]).days
-        cagr = np.expm1(np.log(growth) * 365.25 / days) if days > 0 else np.nan
+        cagr = np.expm1(log_growth * 365.25 / days) if days > 0 else np.nan
         returns = close.pct_change(fill_method=None).dropna()
         volatility = returns.std(ddof=1) * np.sqrt(trading_days) if len(returns) >= 2 else np.nan
         result['cagr_pct'] = cagr * 100
         result['volatility_pct'] = volatility * 100
         if np.isfinite(volatility) and volatility > 1e-12:
             result['sharpe_ratio'] = (cagr - risk_free_rate) / volatility
-    return {key: float(value) if np.isfinite(value) else float('nan')
+    return {key: float(value) if value is not None and np.isfinite(value) else None
             for key, value in result.items()}

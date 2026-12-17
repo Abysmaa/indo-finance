@@ -1,7 +1,39 @@
 # IndoInvest Sentinel
 
-Tahap 1: pengambilan harga, berita RSS, sentimen lexicon Bahasa Indonesia,
-dan cache SQLite. Python 3.10+.
+Dashboard Streamlit dengan perbandingan investasi, radar berita/sentimen,
+backtesting, dan metodologi. Python 3.10+.
+
+## Menjalankan dashboard
+
+```powershell
+python -m pip install -r requirements.txt
+streamlit run app.py
+```
+
+Buka URL lokal yang dicetak Streamlit (biasanya `http://localhost:8501`).
+Database dibuat otomatis. Harga tiga tahun dan berita diambil di latar belakang
+jika tabelnya belum terisi; data cache langsung ditampilkan. Halaman memeriksa
+hasil pengambilan setiap lima detik tanpa mengunduh ulang saat filter berubah.
+Tombol **Perbarui data pasar** memperbarui kedua sumber; proses yang masih
+berjalan tidak diduplikasi. Cache yang sudah terisi diperbarui lewat tombol ini.
+
+Jika harga pasar belum ada atau Yahoo tidak dapat dihubungi, dashboard langsung
+menampilkan **MODE DEMO**, berisi harga dan berita sintetis berlabel jelas.
+Demo tidak disimpan ke SQLite dan tidak dicampur dengan data pasar. Setelah
+harga tersedia, pilihan **Data pasar** otomatis memakai cache asli. Data parsial
+ditampilkan dengan keterangan aset yang belum tersedia; error jaringan dapat
+dilihat melalui detail status. Pilih **Demo** untuk eksplorasi tanpa data pasar.
+
+Sidebar mengatur tanggal, aset utama, dan risk-free rate. Tab Overview berisi
+kelima aset dan normalisasi mulai dari tanggal bersama. Radar dan simulasi
+mengikuti aset utama. Periode SMA, ambang sentimen, dan rolling window dapat
+diubah di tab simulasi. Berita ditampilkan dalam WIB.
+
+Tes dashboard dan analitik tanpa jaringan:
+
+```powershell
+python -m unittest scripts.test_dashboard scripts.test_analytics -v
+```
 
 ## Menjalankan (PowerShell, dari root proyek)
 
@@ -42,7 +74,7 @@ negatif dengan negasi sederhana, sehingga belum memahami seluruh konteks.
 
 Struktur saat ini: `data/`, `src/`, `scripts/`, `requirements.txt`, `README.md`.
 `src/metrics.py` dan `src/backtester.py` sudah tersedia (Tahap 2).
-`app.py` masih placeholder; dashboard belum dapat dijalankan.
+`app.py` sudah menghubungkan semua modul dalam dashboard empat tab (Tahap 3).
 
 ## Metrik dan backtest (Tahap 2)
 
@@ -68,7 +100,9 @@ print(result['trades'])
 ```
 
 Harga juga boleh berupa Series dengan DatetimeIndex. Data diurutkan, tanggal
-duplikat memakai baris terakhir, harga kosong/nonfinite/nol/negatif dibuang.
+duplikat memakai baris terakhir. Harga kosong/nonfinite/nol/negatif menjadi
+missing, di-forward-fill dari harga valid terakhir; celah awal dibuang tanpa
+backward-fill. Kalender harga gabungan dibentuk oleh data fetcher.
 Input harus dipilih untuk satu instrumen. Parameter konfigurasi tidak valid
 menghasilkan `ValueError`.
 
@@ -76,9 +110,21 @@ Output metrik memakai persen, kecuali Sharpe yang berupa rasio. CAGR memakai
 durasi kalender aktual dengan 365,25 hari/tahun. Volatilitas memakai standar
 deviasi sampel return harian dan 252 hari perdagangan/tahun; Sharpe mengikuti
 rumus PRD `(CAGR - risk_free_rate) / volatilitas`. Maximum drawdown bertanda
-negatif. Data kosong menghasilkan `NaN`; satu harga menghasilkan return dan
+negatif. Data kosong menghasilkan `None`; satu harga menghasilkan return dan
 drawdown nol. CAGR tanpa durasi, volatilitas dengan kurang dari dua return,
-serta Sharpe dengan volatilitas nol/mendekati nol menghasilkan `NaN`.
+serta Sharpe dengan volatilitas nol/mendekati nol menghasilkan `None`.
+Hasil overflow juga menjadi `None`, sehingga keluaran metrik tidak pernah
+berisi NaN atau infinity. `None` berarti tidak dapat dihitung, bukan nol;
+dashboard menampilkannya sebagai tanda —. Backtest menolak rasio/modal ekstrem
+yang menghasilkan overflow dengan `ValueError`.
+
+Konversi emas tetap `GC=F × USDIDR=X` dalam **IDR per troy ounce**, tanpa
+pembagian 31,1035. Metadata `fetch_prices()['units']` mencantumkan satuan
+per ticker. Kedua komponen emas dan kurs di-forward-fill secara terpisah
+sebelum dikalikan: perubahan kurs ketika pasar emas libur tetap mengubah
+nilai emas dalam IDR secara wajar. Tidak ada zero-fill atau backward-fill.
+Forward-fill mencegah lonjakan karena nilai kosong/nol pada hari libur;
+perubahan harga riil pada sesi berikutnya tetap dipertahankan.
 
 Sentimen dikelompokkan per tanggal Asia/Jakarta, dirata-ratakan per hari,
 kemudian rolling mean selama 7 hari kalender (dapat diubah). Hari tanpa berita

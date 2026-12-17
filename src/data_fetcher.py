@@ -15,6 +15,8 @@ from .sentiment import analyze_sentiment, clean_text
 
 logger = logging.getLogger(__name__)
 TICKERS = ('BBCA.JK', 'BBRI.JK', 'BMRI.JK', '^JKSE', 'GC=F', 'USDIDR=X')
+PRICE_UNITS = {ticker: 'IDR/share' for ticker in TICKERS}
+PRICE_UNITS.update({'GC=F': 'IDR/troy ounce', '^JKSE': 'index points', 'USDIDR=X': 'IDR/USD'})
 NEWS_QUERIES = {
     'BBCA.JK': '"saham BBCA" OR "Bank Central Asia"',
     'BBRI.JK': '"saham BBRI" OR "Bank Rakyat Indonesia"',
@@ -28,7 +30,9 @@ def fetch_prices(start=None, end=None, db_path=DEFAULT_DB_PATH):
     """Return stored-row counts and per-source errors; end date is exclusive.
 
     Defaults to three calendar years. FX is also cached. GC=F closes are
-    IDR/troy ounce; ^JKSE remains index points. No backward-fill is used.
+    IDR/troy ounce: (USD/troy ounce) * (IDR/USD), NOT divided by 31.1035.
+    ^JKSE remains index points. No backward-fill or zero-fill is used.
+    The result's units field describes prices stored under each ticker.
     """
     end = pd.Timestamp(end or date.today()).normalize()
     start = pd.Timestamp(start).normalize() if start else end - pd.DateOffset(years=3)
@@ -55,24 +59,30 @@ def fetch_prices(start=None, end=None, db_path=DEFAULT_DB_PATH):
 
     counts = {}
     if series:
-        aligned = pd.concat(series, axis=1).sort_index().ffill()
+        aligned = pd.concat(series, axis=1, sort=True).sort_index().ffill()
         if 'GC=F' in aligned:
             if 'USDIDR=X' in aligned:
-                aligned['GC=F'] *= aligned['USDIDR=X']
+                # Fill the USD gold and FX legs separately BEFORE conversion:
+                # an FX move on a gold holiday is still a real IDR price move.
+                with np.errstate(over='ignore', invalid='ignore'):
+                    aligned['GC=F'] *= aligned['USDIDR=X']
             else:
                 aligned = aligned.drop(columns='GC=F')
                 errors['GC=F'] = 'Konversi emas gagal: kurs USDIDR=X tidak tersedia'
         for ticker in aligned:
+            valid = aligned[ticker].where(np.isfinite(aligned[ticker]) & (aligned[ticker] > 0)).dropna()
+            if len(valid) < aligned[ticker].notna().sum():
+                errors[ticker] = 'Harga hasil konversi tidak finite/positif; baris invalid tidak disimpan'
             currency = 'POINTS' if ticker == '^JKSE' else 'IDR'
             rows = [{'ticker': ticker, 'date': day.date().isoformat(),
                      'close': float(value), 'currency': currency}
-                    for day, value in aligned[ticker].dropna().items()]
+                    for day, value in valid.items()]
             try:
                 counts[ticker] = save_prices(rows, db_path)
             except Exception as exc:
                 errors[ticker] = str(exc)
                 logger.warning('Penyimpanan harga %s gagal: %s', ticker, exc)
-    return {'saved': counts, 'errors': errors}
+    return {'saved': counts, 'errors': errors, 'units': PRICE_UNITS.copy()}
 
 
 def _published_at(entry):

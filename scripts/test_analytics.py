@@ -26,15 +26,25 @@ class MetricsTests(unittest.TestCase):
         self.assertAlmostEqual(result['max_drawdown_pct'], -25)
 
     def test_empty_single_flat_invalid(self):
-        self.assertTrue(all(np.isnan(v) for v in calculate_metrics(None).values()))
-        self.assertTrue(all(np.isnan(v) for v in calculate_metrics(prices([0, -1, np.inf, np.nan])).values()))
+        self.assertTrue(all(v is None for v in calculate_metrics(None).values()))
+        self.assertTrue(all(v is None for v in calculate_metrics(prices([0, -1, np.inf, np.nan])).values()))
         single = calculate_metrics(prices([100]))
         self.assertEqual(single['total_return_pct'], 0)
-        self.assertTrue(np.isnan(single['cagr_pct']))
-        self.assertTrue(np.isnan(single['volatility_pct']))
+        self.assertIsNone(single['cagr_pct'])
+        self.assertIsNone(single['volatility_pct'])
         flat = calculate_metrics(prices([100] * 4))
         self.assertEqual(flat['volatility_pct'], 0)
-        self.assertTrue(np.isnan(flat['sharpe_ratio']))
+        self.assertIsNone(flat['sharpe_ratio'])
+
+    def test_extreme_prices_never_return_nan_or_inf(self):
+        for values in ([1e-300, 1e300, 1e-300], [1e-300, 1e300], [1e300, 1e-300], [100, 100]):
+            result = calculate_metrics(prices(values))
+            self.assertTrue(all(v is None or np.isfinite(v) for v in result.values()), result)
+
+    def test_missing_day_is_forward_filled(self):
+        missing = calculate_metrics(prices([100, np.nan, 110, 110]))
+        filled = calculate_metrics(prices([100, 100, 110, 110]))
+        self.assertEqual(missing, filled)
 
 
 class BacktestTests(unittest.TestCase):
@@ -80,6 +90,13 @@ class BacktestTests(unittest.TestCase):
                        {'buy_threshold': np.nan}, {'sell_threshold': .5}):
             with self.assertRaises(ValueError):
                 run_backtest(prices([100]), **kwargs)
+
+    def test_gaps_do_not_produce_portfolio_spikes(self):
+        result = run_backtest(prices([np.nan, 100, np.nan, 110, 110]), sma_period=2)
+        np.testing.assert_allclose(result['curve']['buy_and_hold'], [10_000_000, 10_000_000, 11_000_000, 11_000_000])
+        self.assertTrue(np.isfinite(result['curve'][['strategy', 'buy_and_hold']]).all().all())
+        with self.assertRaises(ValueError):
+            run_backtest(prices([1e-300, 1e300]))
 
 
 if __name__ == '__main__':

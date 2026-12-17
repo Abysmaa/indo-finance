@@ -55,6 +55,12 @@ def run_backtest(prices, news=None, initial_capital=10_000_000,
             and -1 <= sell_threshold <= buy_threshold <= 1):
         raise ValueError('Threshold harus -1 <= sell <= buy <= 1')
     close = prepare_prices(prices)
+    # Reject unrepresentable ratios instead of emitting infinite portfolio values.
+    if not close.empty:
+        with np.errstate(over='ignore', divide='ignore', invalid='ignore'):
+            baseline_values = (close / close.iloc[0]) * initial_capital
+        if not np.isfinite(baseline_values).all():
+            raise ValueError('Rasio harga/modal melampaui rentang numerik backtest')
     curve = pd.DataFrame({'close': close})
     curve['sma'] = close.rolling(sma_period, min_periods=sma_period).mean()
     curve['sentiment'] = _sentiment(close, news, sentiment_window) if not close.empty else pd.Series(dtype=float)
@@ -70,15 +76,23 @@ def run_backtest(prices, news=None, initial_capital=10_000_000,
             traded_units = units
             cash, units, action = units * price, 0.0, 'SELL'
         elif orders.loc[day] == 1 and units == 0:
-            units, cash, action = cash / price, 0.0, 'BUY'
+            with np.errstate(over='ignore', divide='ignore', invalid='ignore'):
+                units = cash / price
+            if not np.isfinite(units):
+                raise ValueError('Jumlah unit melampaui rentang numerik backtest')
+            cash, action = 0.0, 'BUY'
             traded_units = units
         if action:
             ledger.append({'date': day, 'action': action, 'price': price, 'units': traded_units})
-        values.append(cash + units * price)
+        with np.errstate(over='ignore', invalid='ignore'):
+            value = cash + units * price
+        if not np.isfinite(value):
+            raise ValueError('Nilai portofolio melampaui rentang numerik backtest')
+        values.append(value)
         positions.append(int(units > 0))
     curve['position'] = positions
     curve['strategy'] = values
-    curve['buy_and_hold'] = initial_capital * close / close.iloc[0] if not close.empty else pd.Series(dtype=float)
+    curve['buy_and_hold'] = baseline_values if not close.empty else pd.Series(dtype=float)
     summary = {}
     for name in ('buy_and_hold', 'strategy'):
         final = float(curve[name].iloc[-1]) if not curve.empty else float(initial_capital)

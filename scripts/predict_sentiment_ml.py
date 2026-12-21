@@ -15,11 +15,14 @@ def main():
     if not args.model_dir.is_dir():p.error('Use reviewed local weights; this script never downloads models')
     import pandas as pd
     import torch
+    import transformers
     from transformers import AutoTokenizer,AutoModelForSequenceClassification,pipeline,set_seed
     set_seed(42)
     mapping=json.loads(args.label_map)
     tokenizer=AutoTokenizer.from_pretrained(args.model_dir,local_files_only=True,trust_remote_code=False)
-    model=AutoModelForSequenceClassification.from_pretrained(args.model_dir,local_files_only=True,trust_remote_code=False)
+    model,loading=AutoModelForSequenceClassification.from_pretrained(args.model_dir,local_files_only=True,trust_remote_code=False,output_loading_info=True)
+    if loading.get('missing_keys') or loading.get('mismatched_keys'):
+        p.error('Checkpoint has uninitialized/mismatched weights; a trained classifier head is required')
     classifier=pipeline('text-classification',model=model,tokenizer=tokenizer,device=-1)
     frame=pd.read_csv(args.dataset)
     predicted=classifier(frame.text.tolist(),truncation=True,max_length=256,batch_size=8)
@@ -29,7 +32,9 @@ def main():
     pd.DataFrame({'id':frame.id,'prediction':labels}).to_csv(args.output,index=False)
     args.output.with_suffix('.manifest.json').write_text(json.dumps({'model':args.model_reference,
         'revision':args.revision,'license':args.license_reference,'seed':42,'device':'CPU',
-        'torch':torch.__version__,'max_length':256,'batch_size':8,'trained_classifier_required':True},indent=2),encoding='utf-8')
+        'torch':torch.__version__,'transformers':transformers.__version__,
+        'tokenizer':type(tokenizer).__name__,'label_mapping':mapping,
+        'max_length':256,'batch_size':8,'trained_classifier_required':True},indent=2),encoding='utf-8')
 
 
 if __name__=='__main__':main()

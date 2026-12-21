@@ -52,6 +52,23 @@ aset; radar dan strategi memakai aset utama.
 
 ## Data dan pengambilan otomatis
 
+### Kuotasi terbaru (polling, bukan feed real-time terverifikasi)
+
+Panel kuotasi terpisah memeriksa saham/IHSG dari IDX REST Wrapper setiap
+60 detik dan selalu menampilkan timestamp transaksi dari `summary.lastTime`
+(epoch detik). Waktu unduh tidak menggantikan timestamp transaksi; kolom
+`lastDate` penyedia yang salah mengartikan epoch tidak digunakan. Keterlambatan
+feed gratis ini belum terverifikasi sehingga tidak dilabeli real-time. Emas
+futures dan USD/IDR tetap ditampilkan sebagai penutupan/referensi harian dengan
+tanggal observasi. Kuotasi tidak masuk ke histori adjusted close atau backtest.
+
+Backend memeriksa usia cache histori setiap lima menit dan memulai pembaruan
+jika sudah lebih dari enam jam, termasuk saat semua aset sudah terisi.
+Pada startup, cache lengkap yang sudah lama juga diperbarui otomatis.
+Histori harian mengikuti ketersediaan arsip penyedia, bukan setiap transaksi.
+Feed real-time bursa yang terverifikasi memerlukan integrasi layanan penyedia
+yang sesuai; polling lebih sering tidak mengubah delay sumber menjadi real-time.
+
 SQLite `data/indoinvest.db` dibuat otomatis. Startup mengambil harga tiga tahun
 atau berita jika tabel sumber tersebut masih kosong. Cache harga parsial juga
 memicu pemulihan otomatis ketika ada aset yang belum tersedia. Cache langsung tersedia;

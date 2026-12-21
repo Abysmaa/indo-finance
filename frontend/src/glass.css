@@ -131,6 +131,13 @@ tbody tr:hover { background: rgba(214, 239, 255, .045); }
 .error { background: #70283a55; border-color: #f2a0af50; color: #ffd1db; }
 .job { color: #afc1d9; }
 .job p { background: #07142b66; }
+.quote-panel { margin-top: 18px; }
+.quote-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1px; background: #d0e8ff16; }
+.quote-grid article { background: #102038b3; padding: 16px 20px; display: flex; align-items: flex-start; flex-direction: column; gap: 8px; }
+.quote-grid strong { font-size: 22px; }
+.quote-grid small { color: #b0c2d8; font-size: 10px; }
+.quote-panel > .footnote { padding: 14px 20px; margin: 0; }
+@media(max-width:760px){.quote-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.quote-grid article{padding:14px 12px}}
 .source-details { margin-top: 25px; }
 .source-details summary { padding: 18px 22px; cursor: pointer; color: #ccdeed; font-size: 12px; }
 .source-details summary span { float: right; color: #a4b8d1; font-size: 10px; }

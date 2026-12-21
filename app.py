@@ -1,5 +1,6 @@
 """Web entry point: build frontend, then run python app.py."""
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+import asyncio
 from datetime import date
 import json
 from pathlib import Path
@@ -13,6 +14,7 @@ from src.backtester import run_backtest
 from src.dashboard_data import ASSETS, Ingestion, demo_data, load_data
 from src.database import DEFAULT_DB_PATH
 from src.metrics import calculate_metrics
+from src.quotes import QuoteService
 
 
 def records(frame):
@@ -21,15 +23,32 @@ def records(frame):
 
 def create_app(db_path=DEFAULT_DB_PATH, auto_fetch=True):
     service = Ingestion(db_path)
+    quotes = QuoteService(db_path)
 
     @asynccontextmanager
     async def lifespan(application):
         prices, news = load_data(db_path)
         if auto_fetch:
             # Recover partially populated caches as well as a fresh database.
-            service.start(prices=bool(set(ASSETS) - set(prices['ticker'])), news=news.empty)
-        yield
-        service.executor.shutdown(wait=False)
+            last_fetch = pd.to_datetime(prices['fetched_at'], utc=True, errors='coerce').min()
+            stale = pd.isna(last_fetch) or pd.Timestamp.now(tz='UTC') - last_fetch > pd.Timedelta(hours=6)
+            service.start(prices=stale or bool(set(ASSETS) - set(prices['ticker'])), news=news.empty)
+        async def refresh_history():
+            while True:
+                await asyncio.sleep(300)
+                cached, _ = await asyncio.to_thread(load_data, db_path)
+                fetched = pd.to_datetime(cached['fetched_at'], utc=True, errors='coerce').min()
+                if pd.isna(fetched) or pd.Timestamp.now(tz='UTC') - fetched > pd.Timedelta(hours=6):
+                    service.start(prices=True, news=False)
+        task = asyncio.create_task(refresh_history()) if auto_fetch else None
+        try:
+            yield
+        finally:
+            if task:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+            service.executor.shutdown(wait=False)
 
     api = FastAPI(title='IndoInvest Sentinel', lifespan=lifespan)
 
@@ -40,6 +59,10 @@ def create_app(db_path=DEFAULT_DB_PATH, auto_fetch=True):
     @api.get('/api/status')
     def status():
         return service.status()
+
+    @api.get('/api/quotes')
+    def latest_quotes():
+        return quotes.snapshot()
 
     @api.post('/api/refresh', status_code=202)
     def refresh():

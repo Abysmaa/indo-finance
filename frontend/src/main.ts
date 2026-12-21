@@ -46,7 +46,7 @@ document.querySelector('#app')!.innerHTML = `
 <main><header class="topbar"><div class="breadcrumb">Workspace ${icon('chevron-right')} <span id="crumb">Overview</span></div><span class="top-label">INDONESIA INVESTMENT INTELLIGENCE</span></header>
 <section class="page-heading"><div><div class="eyebrow green">YOUR MARKET, IN PERSPECTIVE</div><h1 id="page-title">Perbandingan Investasi<span>.</span></h1><p id="page-subtitle">Kenali performa, pahami risiko, temukan perspektif baru.</p></div><button id="refresh" class="secondary">${icon('refresh-cw')} Perbarui data</button></section>
 <div id="notice" aria-live="polite"></div><div id="error" role="alert"></div><div id="job-status"></div>
-<section id="stats" class="stats"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></section>
+<section id="latest-quotes" aria-live="polite"></section><section id="stats" class="stats"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></section>
 <div id="content" aria-live="polite"><div class="empty">Menyiapkan ruang analisis Anda…</div></div><div id="provenance"></div>
 <footer class="main-footer"><span>◈ IndoInvest Sentinel <span class="muted">/ Investment analytics</span></span><span>Untuk edukasi. Bukan saran investasi.</span></footer></main>`;
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -89,7 +89,7 @@ function render() {
   $('#crumb').textContent=['Overview','Radar Berita','Simulasi Strategi','Metodologi'][active];
   $('#page-subtitle').textContent=['Kenali performa, pahami risiko, temukan perspektif baru.',`Baca cerita di balik pergerakan ${d.ticker}.`,'Uji ide investasi Anda dengan data dan aturan yang terukur.','Transparansi di balik setiap angka dan sinyal.'][active];
   document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b=>{b.classList.toggle('active',Number(b.dataset.tab)===active);b.setAttribute('aria-current',Number(b.dataset.tab)===active?'page':'false');});
-  $('#notice').innerHTML=d.demo?`<div class="notice demo"><span class="dot"></span><b>MODE DEMO</b><span>Harga dan berita sintetis untuk demonstrasi. Bukan data pasar.${parameters.get('mode')==='market'?' Data pasar tampil otomatis setelah tersedia.':''}</span></div>`:`<div class="notice live"><span class="dot"></span><b>DATA PASAR</b><span>Harga terakhir ${d.last_date?dateLabel(d.last_date):'—'} · Cache lokal${d.missing_assets.length?' · Belum tersedia: '+esc(d.missing_assets.join(', ')):''}</span></div>`;
+  $('#notice').innerHTML=d.demo?`<div class="notice demo"><span class="dot"></span><b>MODE DEMO</b><span>Harga dan berita sintetis untuk demonstrasi. Bukan data pasar.${parameters.get('mode')==='market'?' Data pasar tampil otomatis setelah tersedia.':''}</span></div>`:`<div class="notice live"><span class="dot"></span><b>DATA PASAR</b><span>Histori harian terakhir ${d.last_date?dateLabel(d.last_date):'—'} · Cache lokal${d.missing_assets.length?' · Belum tersedia: '+esc(d.missing_assets.join(', ')):''}</span></div>`;
   const current=d.metrics.find(m=>m.ticker===d.ticker);
   $('#stats').innerHTML = active===2 ?
     card('Buy & Hold',money(d.summary.buy_and_hold.final_value),`${num(d.summary.buy_and_hold.total_return_pct,'%')} total return`,'wallet')+
@@ -162,3 +162,24 @@ $('#refresh').addEventListener('click',async()=>{
 });
 readFilters();createIcons({icons});void load();
 setInterval(()=>{if(!document.hidden&&!busy)void pollStatus();},10000);
+
+interface LatestQuote {ticker:string;price:number|null;as_of:string|null;precision:string;source:string;unit:string;status:string;error:string|null}
+let quoteBusy=false;
+async function loadQuotes(){
+  if(quoteBusy||document.hidden)return;
+  quoteBusy=true;
+  try{
+    const response=await fetch('/api/quotes',{signal:AbortSignal.timeout(18000)});
+    if(!response.ok)throw new Error('Sumber kuotasi tidak tersedia');
+    const result:{quotes:LatestQuote[];checked_at:string}=await response.json();
+    $('#latest-quotes').innerHTML=`<section class="panel quote-panel"><div class="panel-heading"><div><h2>Kuotasi terbaru yang tersedia</h2><p>Diperiksa otomatis setiap 60 detik. Keterlambatan bursa belum terverifikasi; emas dan kurs memakai penutupan/referensi harian. Terpisah dari grafik dan backtest.</p></div></div><div class="quote-grid">${result.quotes.map(q=>{
+      const time=q.as_of?(q.precision==='date'?dateLabel(q.as_of):new Date(q.as_of).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB'):'Belum tersedia';
+      const old=q.as_of&&Date.now()-new Date(q.as_of).getTime()>36*3600000;
+      const label=q.status==='unavailable'?'Tidak tersedia':q.status==='end_of_day'?'Akhir hari':old?'Observasi lama':'Delay belum terverifikasi';
+      return `<article><b>${esc(q.ticker)}</b><strong>${num(q.price)}</strong><small>${esc(q.unit)}</small><span class="badge ${old?'negative':'neutral'}">${label}</span><small>Observasi: ${esc(time)}</small><small>${esc(q.source)}</small></article>`;
+    }).join('')}</div><p class="footnote">Terakhir diperiksa: ${esc(new Date(result.checked_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}))} WIB. Waktu pemeriksaan bukan waktu transaksi. Harga berjalan tidak dimasukkan ke histori adjusted close.</p></section>`;
+  }catch{ $('#latest-quotes').innerHTML='<div class="notice demo">Kuotasi terbaru tidak dapat dihubungi. Histori di bawah tetap tersedia. Sistem mencoba lagi dalam 60 detik.</div>'; }
+  finally{quoteBusy=false;}
+}
+void loadQuotes();
+setInterval(()=>void loadQuotes(),60000);

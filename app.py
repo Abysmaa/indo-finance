@@ -15,6 +15,7 @@ from src.dashboard_data import ASSETS, Ingestion, demo_data, load_data
 from src.database import DEFAULT_DB_PATH
 from src.metrics import calculate_metrics
 from src.quotes import QuoteService
+from src.live_analysis import analyze_assets
 
 
 def records(frame):
@@ -32,14 +33,16 @@ def create_app(db_path=DEFAULT_DB_PATH, auto_fetch=True):
             # Recover partially populated caches as well as a fresh database.
             last_fetch = pd.to_datetime(prices['fetched_at'], utc=True, errors='coerce').min()
             stale = pd.isna(last_fetch) or pd.Timestamp.now(tz='UTC') - last_fetch > pd.Timedelta(hours=6)
-            service.start(prices=stale or bool(set(ASSETS) - set(prices['ticker'])), news=news.empty)
+            last_news_fetch = pd.to_datetime(news['fetched_at'], utc=True, errors='coerce').max()
+            news_stale = pd.isna(last_news_fetch) or pd.Timestamp.now(tz='UTC') - last_news_fetch > pd.Timedelta(minutes=5)
+            service.start(prices=stale or bool(set(ASSETS) - set(prices['ticker'])), news=news_stale)
         async def refresh_history():
             while True:
                 await asyncio.sleep(300)
                 cached, _ = await asyncio.to_thread(load_data, db_path)
                 fetched = pd.to_datetime(cached['fetched_at'], utc=True, errors='coerce').min()
-                if pd.isna(fetched) or pd.Timestamp.now(tz='UTC') - fetched > pd.Timedelta(hours=6):
-                    service.start(prices=True, news=False)
+                price_stale = pd.isna(fetched) or pd.Timestamp.now(tz='UTC') - fetched > pd.Timedelta(hours=6)
+                service.start(prices=price_stale, news=True)
         task = asyncio.create_task(refresh_history()) if auto_fetch else None
         try:
             yield
@@ -63,6 +66,15 @@ def create_app(db_path=DEFAULT_DB_PATH, auto_fetch=True):
     @api.get('/api/quotes')
     def latest_quotes():
         return quotes.snapshot()
+
+    @api.get('/api/analysis')
+    def latest_analysis():
+        quote_snapshot = quotes.snapshot()
+        prices, news = load_data(db_path)
+        result = analyze_assets(prices, news, quote_snapshot)
+        result['ingestion'] = service.status()
+        result['quote_checked_at'] = quote_snapshot['checked_at']
+        return result
 
     @api.post('/api/refresh', status_code=202)
     def refresh():

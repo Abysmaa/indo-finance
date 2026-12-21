@@ -52,6 +52,29 @@ aset; radar dan strategi memakai aset utama.
 
 ## Data dan pengambilan otomatis
 
+### Berita dan analisis otomatis per aset
+
+RSS untuk kelima aset diperiksa pada startup jika cache berita lebih lama dari
+lima menit, lalu setiap lima menit selama backend berjalan. Status menampilkan
+waktu mulai/selesai pemeriksaan yang sebenarnya, meskipun tidak ada artikel
+baru. Duplikasi URL/judul tetap dicegah; kegagalan sumber tetap memakai cache
+disertai status error. Kuotasi dan histori mempertahankan jadwalnya sendiri.
+
+Panel **Analisis terbaru · semua aset** menyegarkan diri setiap 60 detik dan
+ketika tab browser kembali aktif. Panel ini memakai data pasar aktual di luar
+filter histori; disembunyikan bila pengguna memilih Demo. Setiap aset berisi
+kuotasi bertimestamp, tren histori terhadap SMA20, sentimen berita 24 jam,
+jumlah artikel, dan tautan sampai tiga berita terbaru. Berita bertanggal masa
+depan/invalid tidak masuk perhitungan. Tidak ada berita ditandai tidak tersedia,
+bukan dianggap sentimen netral. Waktu analisis berbeda dari waktu observasi.
+
+Harga kuotasi tidak masuk SMA adjusted close maupun backtest. Analisis memakai
+ringkasan aturan yang dapat diperiksa, tanpa membuat klaim sebab-akibat atau
+rekomendasi beli/jual. Polling tidak menjamin latensi publikasi RSS atau feed
+bursa; emas dan kurs masih memakai data harian. Indikator tren tetap harian,
+bukan sinyal intraday real-time. Radar/overview ikut dimuat ulang tiap 60 detik
+tanpa menghilangkan pencarian atau draft parameter strategi yang sedang diedit.
+
 ### Kuotasi terbaru (polling, bukan feed real-time terverifikasi)
 
 Panel kuotasi terpisah memeriksa saham/IHSG dari IDX REST Wrapper setiap

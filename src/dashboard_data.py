@@ -1,6 +1,7 @@
 """Dashboard data loading, background ingestion, and synthetic demo data."""
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
+from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
@@ -31,12 +32,20 @@ class Ingestion:
         self.lock = Lock()
         self.jobs = {}
 
+    def _run(self, function):
+        started = datetime.now(timezone.utc).isoformat()
+        try:
+            result = function(db_path=self.db_path)
+        except Exception as exc:
+            result = {'errors': {'proses': str(exc)}}
+        return {**result, 'started_at': started, 'finished_at': datetime.now(timezone.utc).isoformat()}
+
     def start(self, prices=True, news=True):
         with self.lock:
             for kind, needed, function in (('Harga', prices, fetch_prices), ('Berita', news, fetch_news)):
                 previous = self.jobs.get(kind)
                 if needed and (previous is None or previous.done()):
-                    self.jobs[kind] = self.executor.submit(function, db_path=self.db_path)
+                    self.jobs[kind] = self.executor.submit(self._run, function)
 
     def status(self):
         with self.lock:

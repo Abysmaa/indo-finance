@@ -47,7 +47,7 @@ document.querySelector('#app')!.innerHTML = `
 <section class="page-heading"><div><div class="eyebrow green">YOUR MARKET, IN PERSPECTIVE</div><h1 id="page-title">Perbandingan Investasi<span>.</span></h1><p id="page-subtitle">Kenali performa, pahami risiko, temukan perspektif baru.</p></div><button id="refresh" class="secondary">${icon('refresh-cw')} Perbarui data</button></section>
 <div id="notice" aria-live="polite"></div><div id="error" role="alert"></div><div id="job-status"></div>
 <section id="latest-quotes" aria-live="polite"></section><section id="stats" class="stats"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></section>
-<div id="content" aria-live="polite"><div class="empty">Menyiapkan ruang analisis Anda…</div></div><div id="provenance"></div>
+<section id="live-analysis" aria-live="polite"></section><div id="content" aria-live="polite"><div class="empty">Menyiapkan ruang analisis Anda…</div></div><div id="provenance"></div>
 <footer class="main-footer"><span>◈ IndoInvest Sentinel <span class="muted">/ Investment analytics</span></span><span>Untuk edukasi. Bukan saran investasi.</span></footer></main>`;
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const form = $('#filters') as HTMLFormElement;
@@ -84,6 +84,8 @@ function render() {
   if(!data) return;
   charts.forEach(c=>c.destroy()); charts=[];
   const d=data;
+  $('#live-analysis').hidden=parameters.get('mode')==='demo';
+  $('#latest-quotes').hidden=parameters.get('mode')==='demo';
   const names=['Perbandingan Investasi','Radar Berita & Sentimen','Simulasi Strategi','Metodologi & Disclaimer'];
   $('#page-title').innerHTML = names[active]+'<span>.</span>';
   $('#crumb').textContent=['Overview','Radar Berita','Simulasi Strategi','Metodologi'][active];
@@ -137,7 +139,10 @@ async function load() {
   try {
     const response=await fetch('/api/dashboard?'+parameters,{signal:AbortSignal.timeout(20000)});
     if(!response.ok){const body=await response.json();throw new Error(typeof body.detail==='string'?body.detail:'Filter tidak valid. Periksa tanggal dan parameter.');}
-    data=await response.json();render();await pollStatus();
+    const search=document.querySelector<HTMLInputElement>('#search')?.value;
+    data=await response.json();render();
+    if(search&&document.querySelector('#search')){ $<HTMLInputElement>('#search').value=search;newsTable(search); }
+    await pollStatus();
   } catch(e) {$('#error').innerHTML=`<div class="notice error">${esc(e instanceof Error?e.message:'Gagal mengambil data.')} Silakan coba lagi.</div>`;}
   finally {busy=false;$('main').removeAttribute('aria-busy');if(pending){pending=false;void load();}}
 }
@@ -148,7 +153,7 @@ async function pollStatus() {
     const wasRunning=jobsRunning;
     jobsRunning=Object.values(states).some(s=>s.running);
     $('#job-status').innerHTML=Object.entries(states).map(([name,s])=>s.running?`<div class="job"><span class="dot pulse"></span>${esc(name)} sedang diperbarui di latar belakang…</div>`:s.errors&&Object.keys(s.errors).length?`<details class="job"><summary>${esc(name)}: sebagian sumber belum tersedia. Cache tetap dipakai.</summary><p>${esc(Object.entries(s.errors).map(([k,v])=>k+': '+v).join(' · '))}</p></details>`:'').join('');
-    if(wasRunning&&!jobsRunning) void load();
+    if(wasRunning&&!jobsRunning) backgroundDashboard();
   } catch { /* Main request reports connection errors; status polling is best effort. */ }
 }
 document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b=>b.addEventListener('click',()=>{active=Number(b.dataset.tab);render();}));
@@ -183,3 +188,40 @@ async function loadQuotes(){
 }
 void loadQuotes();
 setInterval(()=>void loadQuotes(),60000);
+
+interface AssetAnalysis {ticker:string;name:string;quote:LatestQuote|null;daily_observed_date:string|null;sma20:number|null;trend:string;news_count_24h:number;sentiment_24h:number|null;sentiment_label:string;summary:string;news_as_of:string|null;headlines:{title:string;url:string|null;source:string;published_at:string}[]}
+let analysisBusy=false;
+async function loadAnalysis(){
+  if(analysisBusy||document.hidden)return;
+  analysisBusy=true;
+  try{
+    const r=await fetch('/api/analysis',{signal:AbortSignal.timeout(20000)});
+    if(!r.ok)throw new Error('Analisis gagal');
+    const result:{assets:AssetAnalysis[];generated_at:string;ingestion:Record<string,Job & {finished_at?:string}>}=await r.json();
+    const existing=document.querySelector<HTMLDetailsElement>('#analysis-details');
+    const open=existing?existing.open:true;
+    const newsJob=result.ingestion.Berita;
+    const newsStatus=newsJob?.running?'RSS sedang diperbarui':newsJob?.finished_at?'RSS terakhir diperiksa '+new Date(newsJob.finished_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB':'RSS menunggu pemeriksaan terjadwal';
+    const newsError=newsJob?.errors&&Object.keys(newsJob.errors).length?' Sebagian sumber berita gagal; cache tetap digunakan.':'';
+    $('#live-analysis').innerHTML=`<details class="panel analysis-panel" id="analysis-details" ${open?'open':''}><summary>Analisis terbaru ? semua aset <span>Otomatis setiap 60 detik</span></summary><p class="analysis-intro">Ringkasan kondisi terbaru di luar filter histori. Berita diperiksa setiap 5 menit. ${esc(newsStatus)}.${esc(newsError)} Kuotasi dapat tertunda; tren memakai histori harian, bukan harga intraday.</p><div class="analysis-grid">${result.assets.map(a=>{
+      const q=a.quote;
+      const quoteTime=q?.as_of?(q.precision==='date'?dateLabel(q.as_of):new Date(q.as_of).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB'):'Belum tersedia';
+      const links=a.headlines.map(n=>`<li>${n.url&&/^https?:\/\//i.test(n.url)?`<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>`:esc(n.title)}<small>${esc(n.source)} ? ${esc(new Date(n.published_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}))} WIB</small></li>`).join('');
+      return `<article><div class="analysis-title"><b>${esc(a.ticker)}</b><span class="badge neutral">${esc(a.trend)}</span></div><small>${esc(a.name)}</small><strong>${num(q?.price)} <small>${esc(q?.unit??'')}</small></strong><small>Kuotasi: ${esc(quoteTime)} ? ${q?.status==='end_of_day'?'data harian':'delay belum terverifikasi'}</small><p>${esc(a.summary)}</p><div class="analysis-facts"><span>Sentimen 24 jam <b>${num(a.sentiment_24h)}</b></span><span>${esc(a.sentiment_label)}</span><span>SMA20 histori <b>${num(a.sma20)}</b></span></div><small>Observasi histori: ${a.daily_observed_date?dateLabel(a.daily_observed_date):'belum tersedia'}. Harga kuotasi tidak dibandingkan langsung dengan SMA adjusted close.</small>${links?`<ul>${links}</ul>`:'<p class="muted">Belum ada berita bertanggal valid dalam 24 jam. Ini bukan sinyal netral.</p>'}<button class="secondary asset-detail" data-asset="${esc(a.ticker)}">Lihat radar ${esc(a.ticker)} ?</button></article>`;
+    }).join('')}</div><p class="footnote">Dihitung: ${esc(new Date(result.generated_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}))} WIB. Waktu analisis bukan waktu transaksi. Ringkasan berbasis aturan, bukan rekomendasi beli/jual.</p></details>`;
+    document.querySelectorAll<HTMLButtonElement>('.asset-detail').forEach(button=>button.addEventListener('click',()=>{
+      form.querySelector<HTMLSelectElement>('[name=ticker]')!.value=button.dataset.asset!;readFilters();active=1;void load();
+    }));
+  }catch{ $('#live-analysis').innerHTML='<div class="notice demo">Analisis terbaru belum dapat diperbarui. Percobaan otomatis berikutnya dalam 60 detik.</div>'; }
+  finally{analysisBusy=false;}
+}
+function backgroundDashboard(){
+  if(document.hidden||busy)return;
+  if(document.activeElement instanceof HTMLInputElement||document.activeElement instanceof HTMLSelectElement)return;
+  const draft=document.querySelector<HTMLFormElement>('#strategy');
+  if(draft){const values=new FormData(draft);if(Object.entries(strategy).some(([k,v])=>Number(values.get(k))!==v))return;}
+  void load();
+}
+void loadAnalysis();
+setInterval(()=>{void loadAnalysis();backgroundDashboard();},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){void loadQuotes();void loadAnalysis();backgroundDashboard();}});

@@ -64,3 +64,21 @@ test('market data reloads automatically when background refresh completes',async
   await page.clock.fastForward(11000);
   await expect.poll(()=>requests).toBeGreaterThan(initial);
 });
+
+test('all asset analysis refreshes without overwriting a draft strategy',async({page})=>{
+  let analyses=0;
+  await page.clock.install();
+  await page.route('**/api/analysis',async route=>{analyses++;await route.continue();});
+  await page.goto('/');
+  await expect(page.locator('#live-analysis .analysis-grid article')).toHaveCount(5);
+  await expect(page.locator('#live-analysis')).toContainText('5 menit');
+  await page.getByRole('button',{name:'Simulasi Strategi',exact:true}).click();
+  await page.locator('input[name=sma]').fill('37');
+  const initial=analyses;
+  await page.clock.fastForward(61000);
+  await expect.poll(()=>analyses).toBeGreaterThan(initial);
+  await expect(page.locator('input[name=sma]')).toHaveValue('37');
+  await page.locator('select[name=mode]').selectOption('demo');
+  await page.getByRole('button',{name:'Terapkan filter'}).click();
+  await expect(page.locator('#live-analysis')).toBeHidden();
+});

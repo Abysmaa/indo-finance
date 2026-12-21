@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager, suppress
 from datetime import date
 import hmac
 import json
+import math
 import os
 from pathlib import Path
 import time
@@ -27,6 +28,14 @@ from src.sentiment import MODEL_VERSION
 
 def records(frame):
     return json.loads(frame.to_json(orient='records', date_format='iso'))
+
+
+def finite_json(value):
+    """Represent undefined numerical results as JSON null, including nested research."""
+    if isinstance(value, float) and not math.isfinite(value): return None
+    if isinstance(value, dict): return {key: finite_json(item) for key,item in value.items()}
+    if isinstance(value, (list, tuple)): return [finite_json(item) for item in value]
+    return value
 
 
 def create_app(db_path=DEFAULT_DB_PATH, auto_fetch=True, demo_only=False, allow_refresh=True):
@@ -153,7 +162,7 @@ def create_app(db_path=DEFAULT_DB_PATH, auto_fetch=True, demo_only=False, allow_
                                 'fx_date':latest.get('fx_date'),'fx_source':latest.get('fx_source'),
                                 'fx_status':latest.get('fx_status'),'calendar_note':latest.get('calendar_note')})
         metrics=[{'ticker':asset,**calculate_metrics(group,risk_free)} for asset,group in selected.groupby('ticker')]
-        return {'demo':demo,'source_mode':mode_name,'requested_mode':mode,'assets':ASSETS,'ticker':ticker,
+        return finite_json({'demo':demo,'source_mode':mode_name,'requested_mode':mode,'assets':ASSETS,'ticker':ticker,
             'period_start':start_day.date().isoformat(),'period_end':end_day.date().isoformat(),
             'last_date':last_date.date().isoformat() if pd.notna(last_date) else None,
             'missing_assets':sorted(set(ASSETS)-set(prices.ticker)),'metrics':metrics,
@@ -164,7 +173,7 @@ def create_app(db_path=DEFAULT_DB_PATH, auto_fetch=True, demo_only=False, allow_
             'trades':records(result['trades']),'baseline_trades':records(result['baseline_trades']),
             'strategy_methodology':result['methodology'],'research':research,
             'insights':insights(selected,selected_news,mode_name),'model_version':MODEL_VERSION,
-            'status':service.status(),**{name:records(frame) for name,frame in frames.items()}}
+            'status':service.status(),**{name:records(frame) for name,frame in frames.items()}})
 
     @api.get('/api/export/{kind}')
     def export(kind:str,data=Depends(dashboard)):

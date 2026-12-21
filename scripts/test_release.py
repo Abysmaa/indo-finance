@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from fastapi.testclient import TestClient
 
-from app import create_app
+from app import create_app, finite_json
 from scripts.evaluate_sentiment import classification_report,grouped_split
 from scripts.portfolio_report import run_sql
 from src.backtester import run_backtest
@@ -33,6 +33,11 @@ def fixture_frame(ticker,dates,values,verified=1):
 
 
 class ReleaseMethodologyTests(unittest.TestCase):
+    def test_nested_nonfinite_results_are_json_null(self):
+        import json
+        result=finite_json({'research':[{'value':float('nan'),'cost':float('inf'),'valid':2.0}]})
+        self.assertEqual(result,{'research':[{'value':None,'cost':None,'valid':2.0}]})
+        json.dumps(result,allow_nan=False)
     def test_evaluation_chronology_and_group_leakage(self):
         # Engineering fixtures only, never claimed as human annotations.
         rows=[]

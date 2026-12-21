@@ -20,6 +20,7 @@ WITH RECURSIVE months(period) AS (
 )
 SELECT ticker,period,100.0*(close/NULLIF(previous_close,0)-1) return_pct,observations,
  last_observed,previous_observed,
- CASE WHEN :start>period||'-01' OR :end<date(period||'-01','+1 month','-1 day') THEN 1 ELSE 0 END range_incomplete,
+ CASE WHEN :start>period||'-01' OR :end<date(period||'-01','+1 month','-1 day')
+ OR (:as_of>=period||'-01' AND :as_of<date(period||'-01','+1 month','-1 day')) THEN 1 ELSE 0 END range_incomplete,
  CASE WHEN observations<2 OR previous_close IS NULL THEN 1 ELSE 0 END insufficient
 FROM lagged ORDER BY ticker,period;

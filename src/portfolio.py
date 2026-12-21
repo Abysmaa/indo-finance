@@ -6,12 +6,13 @@ from .observations import observed_frame, ASSET_TICKERS
 from .backtester import run_backtest
 
 
-def period_performance(prices, start, end, frequency='M'):
+def period_performance(prices, start, end, frequency='M', as_of=None):
     if frequency not in ('M', 'Y'):
         raise ValueError('Frequency must be M or Y')
     prices = observed_frame(prices)
     columns = ['ticker','period','return_pct','observations','last_observed','previous_observed','range_incomplete','insufficient']
     result = []
+    reference=pd.Timestamp(as_of if as_of is not None else pd.Timestamp.now(tz='Asia/Jakarta').date()).normalize()
     for ticker, frame in prices.groupby('ticker') if not prices.empty else []:
         series = prepare_prices(frame)
         series = series.loc[pd.Timestamp(start):pd.Timestamp(end)]
@@ -27,7 +28,8 @@ def period_performance(prices, start, end, frequency='M'):
                 'return_pct': float(value) if np.isfinite(value) else None,
                 'observations': int(counts.iloc[i]), 'last_observed': dates.iloc[i].date().isoformat() if pd.notna(dates.iloc[i]) else None,
                 'previous_observed': dates.iloc[i-1].date().isoformat() if i and pd.notna(dates.iloc[i-1]) else None,
-                'range_incomplete': bool(pd.Timestamp(start)>period.start_time or pd.Timestamp(end).normalize()<period.end_time.normalize()),
+                'range_incomplete': bool(pd.Timestamp(start)>period.start_time or pd.Timestamp(end).normalize()<period.end_time.normalize()
+                                         or period.start_time<=reference<period.end_time.normalize()),
                 'insufficient': bool(counts.iloc[i]<2 or i == 0 or counts.iloc[i-1]==0)})
     return pd.DataFrame(result, columns=columns)
 

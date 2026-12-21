@@ -148,6 +148,8 @@ class ReleaseMethodologyTests(unittest.TestCase):
         self.assertAlmostEqual(result.loc['2025-02','return_pct'],10)
         self.assertEqual(result.loc['2025-03','observations'],0)
         self.assertTrue(pd.isna(result.loc['2025-04','return_pct']))
+        current=period_performance(frame,'2025-01-01','2025-12-31',as_of='2025-02-10').set_index('period')
+        self.assertTrue(current.loc['2025-02','range_incomplete'])
 
     def test_matched_benchmark_and_correlations(self):
         dates=pd.bdate_range('2025-01-01',periods=25)

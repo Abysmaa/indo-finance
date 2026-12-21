@@ -40,3 +40,27 @@ test('mobile layout and empty interval',async({page})=>{
   await expect(page.locator('#content')).toContainText('Tidak ada harga');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });
+
+test('market data reloads automatically when background refresh completes',async({page})=>{
+  let requests=0;
+  let refreshing=false;
+  let polls=0;
+  await page.clock.install();
+  await page.route('**/api/dashboard?**',async route=>{requests++;await route.continue();});
+  await page.route('**/api/refresh',async route=>{
+    refreshing=true;
+    await route.fulfill({status:202,json:{message:'started'}});
+  });
+  await page.route('**/api/status',async route=>{
+    const running=refreshing&&polls++===0;
+    await route.fulfill({json:{Harga:{running}}});
+  });
+  await page.goto('/');
+  await expect(page.locator('#content canvas').first()).toBeVisible();
+  await expect(page.locator('main')).not.toHaveAttribute('aria-busy','true');
+  const initial=requests;
+  await page.getByRole('button',{name:'Perbarui data'}).click();
+  await expect(page.locator('#job-status')).toContainText('sedang diperbarui');
+  await page.clock.fastForward(11000);
+  await expect.poll(()=>requests).toBeGreaterThan(initial);
+});

@@ -44,16 +44,39 @@ def init_db(db_path=DEFAULT_DB_PATH):
             CREATE INDEX IF NOT EXISTS news_ticker_date
                 ON news_sentiment(ticker, published_at);
         """)
+        # Serialize migration checks so a dashboard read and ingestion cannot
+        # both attempt the same ALTER TABLE on an existing installation.
+        conn.execute('BEGIN IMMEDIATE')
+        columns = {row['name'] for row in conn.execute('PRAGMA table_info(price_history)')}
+        additions = {
+            'source': "TEXT NOT NULL DEFAULT 'Yahoo Finance (cache lama)'",
+            'source_url': "TEXT NOT NULL DEFAULT 'https://finance.yahoo.com/'",
+            'source_symbol': "TEXT NOT NULL DEFAULT ''",
+            'price_basis': "TEXT NOT NULL DEFAULT 'adjusted_close'",
+            'unit': "TEXT NOT NULL DEFAULT ''",
+            'observed_date': 'TEXT',
+            'fetched_at': 'TEXT',
+        }
+        for column, declaration in additions.items():
+            if column not in columns:
+                conn.execute(f'ALTER TABLE price_history ADD COLUMN {column} {declaration}')
 
 
 def save_prices(rows, db_path=DEFAULT_DB_PATH):
     init_db(db_path)
+    rows = [{'source': 'Yahoo Finance (cache lama)', 'source_url': 'https://finance.yahoo.com/',
+             'source_symbol': row['ticker'], 'price_basis': 'adjusted_close', 'unit': '',
+             'observed_date': None, 'fetched_at': None, **row} for row in rows]
     with get_connection(db_path) as conn:
         before = conn.total_changes
-        conn.executemany("""INSERT INTO price_history(ticker,date,close,currency)
-            VALUES (:ticker,:date,:close,:currency)
+        conn.executemany("""INSERT INTO price_history
+            (ticker,date,close,currency,source,source_url,source_symbol,price_basis,unit,observed_date,fetched_at)
+            VALUES (:ticker,:date,:close,:currency,:source,:source_url,:source_symbol,:price_basis,:unit,:observed_date,:fetched_at)
             ON CONFLICT(ticker,date) DO UPDATE SET
-            close=excluded.close, currency=excluded.currency""", rows)
+            close=excluded.close, currency=excluded.currency, source=excluded.source,
+            source_url=excluded.source_url, source_symbol=excluded.source_symbol,
+            price_basis=excluded.price_basis, unit=excluded.unit,
+            observed_date=excluded.observed_date, fetched_at=excluded.fetched_at""", rows)
         return conn.total_changes - before
 
 

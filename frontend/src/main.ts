@@ -14,7 +14,8 @@ interface Point { date: string; [key: string]: number|string|null }
 interface News {title: string; description: string; source: string; url: string|null; published_at: string; day: string; score: number; label: string}
 interface Summary {final_value: number; total_return_pct: number; trades: number}
 interface Job {running: boolean; errors?: Record<string,string>}
-interface Dashboard {demo: boolean; assets: Record<string,string>; ticker: string; last_date: string|null; missing_assets: string[]; metrics: Metric[]; normalized: Point[]; curve: Point[]; news: News[]; news_count: number; price_count: number; summary: {buy_and_hold: Summary; strategy: Summary}; trades: {date:string;action:string;price:number;units:number}[]; status: Record<string,Job>}
+interface PriceSource {ticker:string;source:string;source_url:string;unit:string;price_basis:string;from:string;to:string;observed_date:string|null;fetched_at:string|null}
+interface Dashboard {demo: boolean; assets: Record<string,string>; ticker: string; last_date: string|null; missing_assets: string[]; metrics: Metric[]; normalized: Point[]; curve: Point[]; news: News[]; news_count: number; price_count: number; summary: {buy_and_hold: Summary; strategy: Summary}; trades: {date:string;action:string;price:number;units:number}[]; status: Record<string,Job>; sources:PriceSource[]}
 const assetNames: Record<string,string> = {'BBCA.JK':'Bank Central Asia','BBRI.JK':'Bank Rakyat Indonesia','BMRI.JK':'Bank Mandiri','^JKSE':'IHSG','GC=F':'Emas · IDR/troy ounce'};
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const num = (n: number|null|undefined, suffix = '') => n == null || !Number.isFinite(n) ? '—' : n.toLocaleString('id-ID',{maximumFractionDigits:2}) + suffix;
@@ -27,6 +28,7 @@ let active = 0;
 let charts: Chart[] = [];
 let busy = false;
 let pending = false;
+let jobsRunning = false;
 const now = new Date(); const past = new Date(now); past.setFullYear(past.getFullYear()-3);
 document.querySelector('#app')!.innerHTML = `
 <aside class="sidebar"><a class="brand" href="/"> <span class="brand-icon">${icon('activity')}</span><span>IndoInvest<small>S E N T I N E L</small></span></a>
@@ -45,7 +47,7 @@ document.querySelector('#app')!.innerHTML = `
 <section class="page-heading"><div><div class="eyebrow green">YOUR MARKET, IN PERSPECTIVE</div><h1 id="page-title">Perbandingan Investasi<span>.</span></h1><p id="page-subtitle">Kenali performa, pahami risiko, temukan perspektif baru.</p></div><button id="refresh" class="secondary">${icon('refresh-cw')} Perbarui data</button></section>
 <div id="notice" aria-live="polite"></div><div id="error" role="alert"></div><div id="job-status"></div>
 <section id="stats" class="stats"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></section>
-<div id="content" aria-live="polite"><div class="empty">Menyiapkan ruang analisis Anda…</div></div>
+<div id="content" aria-live="polite"><div class="empty">Menyiapkan ruang analisis Anda…</div></div><div id="provenance"></div>
 <footer class="main-footer"><span>◈ IndoInvest Sentinel <span class="muted">/ Investment analytics</span></span><span>Untuk edukasi. Bukan saran investasi.</span></footer></main>`;
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const form = $('#filters') as HTMLFormElement;
@@ -113,9 +115,13 @@ function render() {
     line('simulation',d.curve,['buy_and_hold','strategy'],['Buy & Hold','Sentimen + SMA']);
     $('#strategy').addEventListener('submit',e=>{e.preventDefault();const f=new FormData(e.target as HTMLFormElement);strategy.sma=Number(f.get('sma'));strategy.window=Number(f.get('window'));strategy.threshold=Number(f.get('threshold'));readFilters();void load();});
   } else {
-    $('#content').innerHTML=`<div class="method-grid">${panel('01 / Mengukur performa','Rumus yang dapat diperiksa kembali.',`<div class="prose"><h3>Total Return</h3><code>(harga akhir / harga awal − 1) × 100%</code><h3>CAGR</h3><code>((akhir / awal)^(365,25 / hari) − 1) × 100%</code><h3>Volatilitas tahunan</h3><code>std sampel return harian × √252</code><h3>Sharpe Ratio</h3><code>(CAGR − risk-free rate) / volatilitas</code><h3>Maximum Drawdown</h3><code>min(harga / puncak berjalan − 1)</code><p>Rasio dihitung dalam desimal. Hasil tidak terdefinisi ditampilkan sebagai —, tanpa NaN atau infinity.</p></div>`)}${panel('02 / Membaca sinyal','Aturan sederhana, asumsi transparan.',`<div class="prose"><h3>Sentimen finansial Indonesia</h3><p>Lexicon dan negasi sederhana menghasilkan skor −1 sampai +1. Skor positif, nol, dan negatif menentukan label. Skor berita dirata-ratakan per tanggal WIB, lalu rolling mean kalender. Hari tanpa berita bernilai nol.</p><h3>Kapan membeli?</h3><p>Rolling sentimen &gt; ambang dan harga penutupan &gt; SMA. SMA menunggu window penuh.</p><h3>Kapan menjual?</h3><p>Sentimen &lt; −ambang atau harga penutupan &lt; SMA. Sinyal hari ini dieksekusi pada penutupan sesi berikutnya.</p><h3>Asumsi simulasi</h3><p>Unit pecahan, seluruh modal, tanpa biaya/slippage/bunga kas. Posisi terbuka dinilai pada harga terakhir, tanpa likuidasi paksa.</p></div>`)}</div>${panel('03 / Sumber & batasan','Kenali konteks sebelum menarik kesimpulan.',`<div class="prose"><p>Harga adjusted close dari Yahoo Finance dan berita Google News RSS Indonesia. Kalender pasar diselaraskan dengan forward-fill, tanpa backward-fill atau pengisian nol.</p><p>GC=F × USDIDR=X adalah futures emas dalam <b>IDR per troy ounce</b>, tidak dibagi 31,1035. Bukan harga Antam per gram. IHSG dalam poin.</p><p>Cakupan RSS dapat lebih pendek dari riwayat harga. Tanggal publikasi belum tentu sama dengan waktu pertama berita tersedia. Backtest belum membuktikan performa investasi riil. Mode demo menggunakan harga dan berita sintetis, tidak disimpan sebagai data pasar.</p></div>`)}<div class="notice demo"><b>DISCLAIMER</b> Aplikasi untuk edukasi dan portofolio analisis data, bukan saran keuangan profesional.</div>`;
+    $('#content').innerHTML=`<div class="method-grid">${panel('01 / Mengukur performa','Rumus yang dapat diperiksa kembali.',`<div class="prose"><h3>Total Return</h3><code>(harga akhir / harga awal − 1) × 100%</code><h3>CAGR</h3><code>((akhir / awal)^(365,25 / hari) − 1) × 100%</code><h3>Volatilitas tahunan</h3><code>std sampel return harian × √252</code><h3>Sharpe Ratio</h3><code>(CAGR − risk-free rate) / volatilitas</code><h3>Maximum Drawdown</h3><code>min(harga / puncak berjalan − 1)</code><p>Rasio dihitung dalam desimal. Hasil tidak terdefinisi ditampilkan sebagai —, tanpa NaN atau infinity.</p></div>`)}${panel('02 / Membaca sinyal','Aturan sederhana, asumsi transparan.',`<div class="prose"><h3>Sentimen finansial Indonesia</h3><p>Lexicon dan negasi sederhana menghasilkan skor −1 sampai +1. Skor positif, nol, dan negatif menentukan label. Skor berita dirata-ratakan per tanggal WIB, lalu rolling mean kalender. Hari tanpa berita bernilai nol.</p><h3>Kapan membeli?</h3><p>Rolling sentimen &gt; ambang dan harga penutupan &gt; SMA. SMA menunggu window penuh.</p><h3>Kapan menjual?</h3><p>Sentimen &lt; −ambang atau harga penutupan &lt; SMA. Sinyal hari ini dieksekusi pada penutupan sesi berikutnya.</p><h3>Asumsi simulasi</h3><p>Unit pecahan, seluruh modal, tanpa biaya/slippage/bunga kas. Posisi terbuka dinilai pada harga terakhir, tanpa likuidasi paksa.</p></div>`)}</div>${panel('03 / Sumber & batasan','Kenali konteks sebelum menarik kesimpulan.',`<div class="prose"><p>Harga utama dari arsip harian Aethereal (mirror Yahoo Finance), kurs referensi Frankfurter (ECB), dan berita Google News RSS Indonesia. Yahoo langsung menjadi fallback ketika arsip alternatif gagal. Sumber, basis harga, satuan, dan tanggal observasi tersimpan di SQLite dan dapat dilihat di bagian sumber harga. Kalender pasar diselaraskan dengan forward-fill, tanpa backward-fill atau pengisian nol.</p><p>GC=F × USDIDR=X adalah futures emas dalam <b>IDR per troy ounce</b>, tidak dibagi 31,1035. Bukan harga Antam per gram. IHSG dalam poin.</p><p>Cakupan RSS dapat lebih pendek dari riwayat harga. Tanggal publikasi belum tentu sama dengan waktu pertama berita tersedia. Backtest belum membuktikan performa investasi riil. Mode demo menggunakan harga dan berita sintetis, tidak disimpan sebagai data pasar.</p></div>`)}<div class="notice demo"><b>DISCLAIMER</b> Aplikasi untuk edukasi dan portofolio analisis data, bukan saran keuangan profesional.</div>`;
   }
   if(!d.price_count&&active!==3) $('#content').insertAdjacentHTML('afterbegin','<div class="notice demo">Tidak ada harga pada rentang ini. Perluas filter tanggal atau perbarui data.</div>');
+  $('#provenance').innerHTML=d.demo?'':`<details class="panel source-details"><summary>Sumber harga & cakupan data <span>Arsip harian · bukan kuotasi real-time</span></summary>${table(['Aset','Penyedia','Basis / Satuan','Cakupan cache','Observasi terakhir'],(d.sources??[]).map(s=>[
+    `<b>${esc(s.ticker)}</b>`, /^https:\/\//i.test(s.source_url)?`<a href="${esc(s.source_url)}" target="_blank" rel="noopener noreferrer">${esc(s.source)} ↗</a>`:esc(s.source),
+    `<div class="news-title">${esc(s.price_basis)}<small>${esc(s.unit||'Satuan cache lama belum dicatat')}</small></div>`,`${dateLabel(s.from)} – ${dateLabel(s.to)}`,s.observed_date?dateLabel(s.observed_date):'Tidak tercatat pada cache lama'
+  ]))}<p class="prose">Aethereal menerbitkan ulang data pasar Yahoo Finance melalui arsip terpisah. Saham memakai adjusted close; IHSG memakai level indeks; emas tetap GC=F futures dalam IDR per troy ounce. Kurs <a href="https://frankfurter.dev/v1/" target="_blank" rel="noopener noreferrer">Frankfurter (ECB)</a> adalah kurs referensi harian. Hari libur di-forward-fill; tanggal observasi bisa lebih lama dari akhir grafik. Label sesi mengikuti arsip penyedia, termasuk sesi futures yang berbeda kalender dari IDX. Pembaruan arsip dapat tertunda. Gratis untuk riset dan edukasi.</p></details>`;
   createIcons({icons});
 }
 function newsTable(query: string) {
@@ -139,7 +145,10 @@ async function pollStatus() {
   try {
     const response=await fetch('/api/status',{signal:AbortSignal.timeout(5000)});if(!response.ok)return;
     const states:Record<string,Job>=await response.json();
+    const wasRunning=jobsRunning;
+    jobsRunning=Object.values(states).some(s=>s.running);
     $('#job-status').innerHTML=Object.entries(states).map(([name,s])=>s.running?`<div class="job"><span class="dot pulse"></span>${esc(name)} sedang diperbarui di latar belakang…</div>`:s.errors&&Object.keys(s.errors).length?`<details class="job"><summary>${esc(name)}: sebagian sumber belum tersedia. Cache tetap dipakai.</summary><p>${esc(Object.entries(s.errors).map(([k,v])=>k+': '+v).join(' · '))}</p></details>`:'').join('');
+    if(wasRunning&&!jobsRunning) void load();
   } catch { /* Main request reports connection errors; status polling is best effort. */ }
 }
 document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b=>b.addEventListener('click',()=>{active=Number(b.dataset.tab);render();}));
@@ -152,4 +161,4 @@ $('#refresh').addEventListener('click',async()=>{
   finally{button.disabled=false;}
 });
 readFilters();createIcons({icons});void load();
-setInterval(()=>{if(document.hidden||busy)return;if(data&&Object.values(data.status).some(s=>s.running)){void load();}else{void pollStatus().then(()=>{if(data?.demo&&parameters.get('mode')==='market')void load();});}},10000);
+setInterval(()=>{if(!document.hidden&&!busy)void pollStatus();},10000);

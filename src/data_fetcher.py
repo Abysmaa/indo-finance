@@ -1,5 +1,6 @@
 """Fetch daily adjusted closes and Indonesian Google News RSS into SQLite."""
 from datetime import date, datetime, timezone
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from email.utils import parsedate_to_datetime
 import logging
 from urllib.parse import urlencode
@@ -8,10 +9,10 @@ import feedparser
 import numpy as np
 import pandas as pd
 import requests
-import yfinance as yf
 
 from .database import DEFAULT_DB_PATH, save_news, save_prices
 from .sentiment import analyze_sentiment, clean_text
+from .market_data import download_prices
 
 logger = logging.getLogger(__name__)
 TICKERS = ('BBCA.JK', 'BBRI.JK', 'BMRI.JK', '^JKSE', 'GC=F', 'USDIDR=X')
@@ -38,34 +39,39 @@ def fetch_prices(start=None, end=None, db_path=DEFAULT_DB_PATH):
     start = pd.Timestamp(start).normalize() if start else end - pd.DateOffset(years=3)
     if start >= end:
         raise ValueError('start harus sebelum end')
-    series, errors = {}, {}
-    for ticker in TICKERS:
-        try:
-            frame = yf.download(ticker, start=start, end=end, interval='1d',
-                                auto_adjust=True, progress=False, threads=False,
-                                multi_level_index=False, timeout=20)
-            if frame is None or frame.empty:
-                raise ValueError('Respons harga kosong')
-            close = pd.to_numeric(frame['Close'], errors='coerce')
-            close.index = pd.to_datetime(close.index).tz_localize(None).normalize()
-            close = close[~close.index.duplicated(keep='last')]
-            close = close.where(np.isfinite(close) & (close > 0)).dropna()
-            if close.empty:
-                raise ValueError('Tidak ada harga penutupan valid')
-            series[ticker] = close
-        except Exception as exc:
-            errors[ticker] = str(exc)
-            logger.warning('Harga %s gagal: %s', ticker, exc)
+    series, errors, metadata = {}, {}, {}
+    # Independent processes avoid shared yfinance cookie/session state.
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix='yahoo') as pool:
+        pending = {pool.submit(download_prices, ticker, start, end): ticker for ticker in TICKERS}
+        for future in as_completed(pending):
+            ticker = pending[future]
+            try:
+                frame = future.result()
+                close = _clean_close(frame)
+                close = close.loc[(close.index >= start) & (close.index < end)]
+                if close.empty:
+                    raise ValueError('Tidak ada harga pada rentang yang diminta')
+                series[ticker] = close
+                metadata[ticker] = dict(frame.attrs)
+            except Exception as exc:
+                errors[ticker] = str(exc)
+                logger.warning('Harga %s gagal: %s', ticker, exc)
 
     counts = {}
     if series:
         aligned = pd.concat(series, axis=1, sort=True).sort_index().ffill()
+        observed = {ticker: pd.Series(close.index, index=close.index).reindex(aligned.index).ffill()
+                    for ticker, close in series.items()}
         if 'GC=F' in aligned:
             if 'USDIDR=X' in aligned:
-                # Fill the USD gold and FX legs separately BEFORE conversion:
-                # an FX move on a gold holiday is still a real IDR price move.
+                # Fill the USD gold and FX legs separately BEFORE conversion.
                 with np.errstate(over='ignore', invalid='ignore'):
                     aligned['GC=F'] *= aligned['USDIDR=X']
+                metadata['GC=F']['source'] = (metadata['GC=F'].get('source', 'Yahoo Finance')
+                                             + ' × ' + metadata['USDIDR=X'].get('source', 'Yahoo Finance'))
+                metadata['GC=F']['source_symbol'] = 'GC=F × USD/IDR'
+                metadata['GC=F']['price_basis'] = 'futures_close × ' + metadata['USDIDR=X'].get('price_basis', 'fx_close')
+                observed['GC=F'] = pd.concat([observed['GC=F'], observed['USDIDR=X']], axis=1).min(axis=1)
             else:
                 aligned = aligned.drop(columns='GC=F')
                 errors['GC=F'] = 'Konversi emas gagal: kurs USDIDR=X tidak tersedia'
@@ -75,14 +81,33 @@ def fetch_prices(start=None, end=None, db_path=DEFAULT_DB_PATH):
                 errors[ticker] = 'Harga hasil konversi tidak finite/positif; baris invalid tidak disimpan'
             currency = 'POINTS' if ticker == '^JKSE' else 'IDR'
             rows = [{'ticker': ticker, 'date': day.date().isoformat(),
-                     'close': float(value), 'currency': currency}
+                     'close': float(value), 'currency': currency,
+                     'source': metadata[ticker].get('source', 'Yahoo Finance'),
+                     'source_url': metadata[ticker].get('source_url', 'https://finance.yahoo.com/'),
+                     'source_symbol': metadata[ticker].get('source_symbol', ticker),
+                     'price_basis': metadata[ticker].get('price_basis', 'adjusted_close'),
+                     'unit': PRICE_UNITS[ticker],
+                     'observed_date': observed[ticker].loc[day].date().isoformat(),
+                     'fetched_at': datetime.now(timezone.utc).isoformat()}
                     for day, value in valid.items()]
             try:
                 counts[ticker] = save_prices(rows, db_path)
             except Exception as exc:
                 errors[ticker] = str(exc)
                 logger.warning('Penyimpanan harga %s gagal: %s', ticker, exc)
-    return {'saved': counts, 'errors': errors, 'units': PRICE_UNITS.copy()}
+    return {'saved': counts, 'errors': errors, 'units': PRICE_UNITS.copy(), 'sources': metadata}
+
+
+def _clean_close(frame):
+    if frame is None or frame.empty:
+        raise ValueError('Respons harga kosong')
+    close = pd.to_numeric(frame['Close'], errors='coerce')
+    close.index = pd.to_datetime(close.index).tz_localize(None).normalize()
+    close = close[~close.index.duplicated(keep='last')]
+    close = close.where(np.isfinite(close) & (close > 0)).dropna()
+    if close.empty:
+        raise ValueError('Tidak ada harga penutupan valid')
+    return close
 
 
 def _published_at(entry):

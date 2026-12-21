@@ -131,6 +131,11 @@ tbody tr:hover { background: rgba(214, 239, 255, .045); }
 .error { background: #70283a55; border-color: #f2a0af50; color: #ffd1db; }
 .job { color: #afc1d9; }
 .job p { background: #07142b66; }
+.source-details { margin-top: 25px; }
+.source-details summary { padding: 18px 22px; cursor: pointer; color: #ccdeed; font-size: 12px; }
+.source-details summary span { float: right; color: #a4b8d1; font-size: 10px; }
+.source-details a { color: #8de5d2; }
+@media (max-width: 760px) { .source-details summary span { float: none; display: block; margin-top: 8px; } }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .sidebar { background-color: #132238; }

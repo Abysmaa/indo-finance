@@ -26,7 +26,8 @@ def create_app(db_path=DEFAULT_DB_PATH, auto_fetch=True):
     async def lifespan(application):
         prices, news = load_data(db_path)
         if auto_fetch:
-            service.start(prices=prices.empty, news=news.empty)
+            # Recover partially populated caches as well as a fresh database.
+            service.start(prices=bool(set(ASSETS) - set(prices['ticker'])), news=news.empty)
         yield
         service.executor.shutdown(wait=False)
 
@@ -69,6 +70,16 @@ def create_app(db_path=DEFAULT_DB_PATH, auto_fetch=True):
         history = news[(news['ticker'] == ticker) & (news['day'] <= end_day)]
         metrics = [{'ticker': asset, **calculate_metrics(group, risk_free)}
                    for asset, group in period_prices.groupby('ticker')]
+        source_rows = []
+        if not demo:
+            for (asset, provider, basis), group in prices.groupby(['ticker', 'source', 'price_basis']):
+                latest = group.sort_values('date').iloc[-1]
+                source_rows.append({'ticker': asset, 'source': provider, 'price_basis': basis,
+                                    'source_url': latest['source_url'], 'unit': latest['unit'],
+                                    'from': group['date'].min().date().isoformat(),
+                                    'to': latest['date'].date().isoformat(),
+                                    'observed_date': latest['observed_date'],
+                                    'fetched_at': latest['fetched_at']})
         wide = period_prices.pivot(index='date', columns='ticker', values='close').sort_index().ffill().dropna()
         if not wide.empty:
             wide = wide / wide.iloc[0] * 100
@@ -82,6 +93,7 @@ def create_app(db_path=DEFAULT_DB_PATH, auto_fetch=True):
                 'ticker': ticker, 'last_date': last_date.date().isoformat() if pd.notna(last_date) else None,
                 'missing_assets': sorted(set(ASSETS) - set(prices['ticker'])),
                 'metrics': metrics, 'normalized': records(wide.rename_axis('date').reset_index()),
+                'sources': source_rows,
                 'curve': records(result['curve'].rename_axis('date').reset_index()),
                 'news': records(articles[['title', 'description', 'source', 'url', 'published_at', 'day', 'score', 'label']]),
                 'news_count': len(period_news), 'price_count': len(period_prices),

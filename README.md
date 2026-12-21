@@ -53,7 +53,8 @@ aset; radar dan strategi memakai aset utama.
 ## Data dan pengambilan otomatis
 
 SQLite `data/indoinvest.db` dibuat otomatis. Startup mengambil harga tiga tahun
-atau berita jika tabel sumber tersebut masih kosong. Cache langsung tersedia;
+atau berita jika tabel sumber tersebut masih kosong. Cache harga parsial juga
+memicu pemulihan otomatis ketika ada aset yang belum tersedia. Cache langsung tersedia;
 pengambilan berjalan di latar belakang. Tombol **Perbarui data** mengambil ulang
 kedua sumber. Satu proses per sumber dapat berjalan pada satu waktu. Filter
 halaman tidak memicu pengambilan jaringan ulang. Status dipantau tiap 10 detik.
@@ -65,9 +66,73 @@ Cache parsial ditampilkan disertai keterangan aset yang belum tersedia.
 Mode Demo dapat dipilih secara eksplisit. Data di luar rentang filter
 menampilkan kondisi kosong, bukan menggantinya dengan demo.
 
-Harga adjusted close diperoleh lewat yfinance; RSS Google News Bahasa Indonesia
+Harga diperoleh dari arsip pasar alternatif, dengan Yahoo langsung sebagai fallback; RSS Google News Bahasa Indonesia
 melalui feedparser. URL atau judul duplikat tidak disimpan ulang. Berita yang
 muncul di beberapa query dikaitkan dengan query pertama yang menemukannya.
+
+### Sumber harga alternatif (tanpa API key)
+
+Urutan utama sekarang adalah arsip Aethereal untuk saham, IHSG, serta emas,
+dan Frankfurter untuk kurs referensi USD/IDR. Koneksi langsung ke Yahoo tidak
+diperlukan ketika sumber alternatif berhasil. Jika sumber alternatif gagal,
+aplikasi masih mencoba jalur Yahoo yang dibatasi waktunya.
+
+| Aset | Sumber / data yang digunakan |
+| --- | --- |
+| BBCA, BBRI, BMRI | [Aethereal IDX Stock Prices](https://dataset.aethereal.top/datasets/idx-stock-prices), kolom `adj_close` dalam IDR per saham |
+| IHSG | [Aethereal Global Indices](https://dataset.aethereal.top/datasets/global-indices), simbol `^JKSE`, level indeks |
+| Emas | [Aethereal Commodity Prices](https://dataset.aethereal.top/datasets/commodity-prices), simbol `GC=F`, USD per troy ounce futures |
+| USD/IDR | [Frankfurter v1](https://frankfurter.dev/v1/), kurs referensi ECB dalam IDR per USD; fallback arsip FX Aethereal |
+
+Aethereal adalah penyedia arsip **yang menerbitkan ulang data Yahoo**, bukan
+sumber bursa independen. Dokumen dataset mengizinkan riset dan edukasi dan
+menyebut pembaruan harian; data bukan kuotasi real-time dan bisa tertunda.
+Frankfurter memberi kurs referensi, sehingga hasil konversi emas dapat berbeda
+dari kurs penutupan Yahoo. Emas tetap futures `GC=F`, tanpa substitusi spot/Antam
+dan tanpa pembagian ke gram. Kalender sesi mengikuti tanggal pada arsip penyedia
+(sesi futures dapat berbeda dari IDX); tidak cocok untuk simulasi intraday.
+
+CSV mentah disimpan di `data/provider_cache/` maksimal enam jam untuk menghindari
+unduhan dataset besar berulang kali. Pengunduhan bersifat atomik dan dibatasi
+80 MB serta tenggat pemeriksaan 60 detik (dengan read timeout 15 detik). Satu
+unduhan dataset saham dipakai bersama oleh ketiga ticker. CSV mentah tidak
+masuk Git. Cache kedaluwarsa yang gagal diperbarui tidak diklaim sebagai fetch
+jaringan sukses; cache harga SQLite tetap tersedia.
+
+SQLite dimigrasikan otomatis tanpa menghapus data lama. Setiap harga mencatat
+`source`, `source_url`, `source_symbol`, `price_basis`, `unit`, `observed_date`,
+dan `fetched_at`. Harga hasil forward-fill tetap menyimpan tanggal observasi
+asal. Buka **Sumber harga & cakupan data** di dashboard untuk melihat asal,
+satuan, rentang cache, dan tanggal observasi terakhir per aset. Provenance emas
+menyebut penyedia emas dan kurs yang dipakai dalam konversi.
+
+### Jika sumber alternatif dan Yahoo sama-sama gagal
+
+Pengambilan harga memakai maksimal tiga tugas paralel. Setiap pemanggilan fallback
+yfinance dijalankan dalam subprocess dengan batas 20 detik, sehingga permintaan
+cookie/crumb yang macet juga dapat dihentikan. Jika gagal, aplikasi mencoba
+Yahoo Chart API pada `query1.finance.yahoo.com` dan `query2.finance.yahoo.com`,
+dua putaran dengan jeda satu detik dan timeout delapan detik per permintaan.
+Fallback tetap memakai adjusted close dari Yahoo; tidak mengganti sumber harga
+dengan simulasi. HTTP 429 menghentikan retry untuk menghormati pembatasan sumber.
+Cache lama tidak dihapus saat fetch gagal. Halaman memuat ulang data ketika
+pembaruan selesai, termasuk ketika sebelumnya sedang memakai data pasar parsial.
+
+Jika kedua hostname tidak dapat dijangkau dari jaringan Anda, retry tidak
+dapat memperbaiki jalur jaringan tersebut. Gunakan koneksi/VPN yang bisa
+mengakses Yahoo, atau proxy Anda sendiri. Konfigurasi proxy bersifat opsional:
+
+```powershell
+$env:YAHOO_PROXY = 'http://HOST_PROXY_ANDA:PORT'
+python app.py
+```
+
+HTTP, HTTPS, SOCKS5, dan SOCKS5H didukung. Gunakan hanya proxy yang benar-benar
+tersedia; aplikasi tidak menyediakan atau menyalakan proxy. Restart backend
+setelah mengubah environment, lalu klik **Perbarui data**. Jangan commit URL
+proxy yang berisi kredensial. Validasi sertifikat TLS tetap aktif; tidak ada
+perubahan pengaturan DNS sistem. Status gagal menampilkan host dan kategori
+error, tanpa URL atau kredensial proxy.
 
 ## Satuan dan kalkulasi
 
@@ -106,7 +171,7 @@ performa riil. Aplikasi ini untuk edukasi, bukan saran investasi profesional.
 ## Pengujian
 
 ```powershell
-python -m unittest scripts.test_api scripts.test_prices scripts.test_analytics -v
+python -m unittest discover -s scripts -p 'test_*.py' -v
 ```
 
 Tes harga/RSS langsung dengan jaringan dan penyimpanan SQLite:

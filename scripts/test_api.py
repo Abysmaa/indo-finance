@@ -38,6 +38,8 @@ class WebAPITests(unittest.TestCase):
                      {'ticker': 'GC=F', 'date': '2026-01-02', 'close': 30_300_000, 'currency': 'IDR'}], self.db)
         result = self.client.get('/api/dashboard', params={'ticker': 'GC=F', 'start': '2026-01-01', 'end': '2026-01-02'}).json()
         self.assertFalse(result['demo'])
+        self.assertEqual(result['sources'][0]['ticker'], 'GC=F')
+        self.assertIn('source_url', result['sources'][0])
         self.assertEqual(len(result['metrics']), 1)
         self.assertAlmostEqual(result['metrics'][0]['total_return_pct'], 1)
         self.assertIsNone(result['metrics'][0]['sharpe_ratio'])

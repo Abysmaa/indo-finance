@@ -28,7 +28,7 @@ NEWS_QUERIES = {
 }
 
 
-def fetch_prices(start=None, end=None, db_path=DEFAULT_DB_PATH):
+def fetch_prices(start=None, end=None, db_path=DEFAULT_DB_PATH, now=None):
     """Return stored-row counts and per-source errors; end date is exclusive.
 
     Defaults to three calendar years. FX is also cached. GC=F closes are
@@ -36,7 +36,12 @@ def fetch_prices(start=None, end=None, db_path=DEFAULT_DB_PATH):
     ^JKSE remains index points. No backward-fill or zero-fill is used.
     The result's units field describes prices stored under each ticker.
     """
-    end = pd.Timestamp(end or date.today()).normalize()
+    now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz='Asia/Jakarta')
+    now = now.tz_localize('Asia/Jakarta') if now.tzinfo is None else now.tz_convert('Asia/Jakarta')
+    today = now.tz_localize(None).normalize()
+    # end is exclusive; include today only after the conservative IDX cutoff.
+    include_today = now.weekday() < 5 and now.hour * 60 + now.minute >= 16 * 60 + 30
+    end = pd.Timestamp(end).normalize() if end is not None else today + pd.Timedelta(days=int(include_today))
     start = pd.Timestamp(start).normalize() if start else end - pd.DateOffset(years=3)
     if start >= end:
         raise ValueError('start harus sebelum end')
@@ -50,6 +55,10 @@ def fetch_prices(start=None, end=None, db_path=DEFAULT_DB_PATH):
                 frame = future.result()
                 close = _clean_close(frame)
                 close = close.loc[(close.index >= start) & (close.index < end)]
+                # Gold futures and FX use separate sessions/reference publication;
+                # their same-day labels do not establish a completed close.
+                if ticker in ('GC=F', 'USDIDR=X') or not include_today:
+                    close = close.loc[close.index < today]
                 if close.empty:
                     raise ValueError('Tidak ada harga pada rentang yang diminta')
                 series[ticker] = close

@@ -13,6 +13,22 @@ ASSETS = {'BBCA.JK': 'Bank Central Asia', 'BBRI.JK': 'Bank Rakyat Indonesia',
           'BMRI.JK': 'Bank Mandiri', '^JKSE': 'IHSG', 'GC=F': 'Emas (IDR/oz)'}
 
 
+def price_refresh_due(prices, status, now=None):
+    """Retry missing IDX close every 30 minutes after 16:30 WIB on weekdays."""
+    now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz='UTC')
+    now = now.tz_localize('UTC') if now.tzinfo is None else now.tz_convert('UTC')
+    local = now.tz_convert('Asia/Jakarta')
+    fetched = pd.to_datetime(prices['fetched_at'], utc=True, errors='coerce').min()
+    stale = pd.isna(fetched) or now-fetched > pd.Timedelta(hours=6) or bool(set(ASSETS)-set(prices.ticker))
+    if local.weekday() >= 5 or (local.hour, local.minute) < (16, 30): return stale
+    today = local.tz_localize(None).normalize()
+    idx = prices[prices.ticker.isin(('BBCA.JK','BBRI.JK','BMRI.JK','^JKSE'))]
+    today_assets = set(idx.loc[pd.to_datetime(idx.date, errors='coerce').dt.normalize().eq(today), 'ticker'])
+    if len(today_assets) == 4: return stale
+    started = pd.to_datetime(status.get('Harga', {}).get('started_at'), utc=True, errors='coerce')
+    return pd.isna(started) or now-started >= pd.Timedelta(minutes=30)
+
+
 def load_data(db_path=DEFAULT_DB_PATH):
     init_db(db_path)
     with get_connection(db_path) as conn:

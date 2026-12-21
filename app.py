@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 import pandas as pd
 
 from src.backtester import run_backtest
-from src.dashboard_data import ASSETS, Ingestion, demo_data, load_data
+from src.dashboard_data import ASSETS, Ingestion, demo_data, load_data, price_refresh_due
 from src.database import DEFAULT_DB_PATH, get_connection
 from src.exports import csv_text
 from src.live_analysis import analyze_assets
@@ -49,18 +49,15 @@ def create_app(db_path=DEFAULT_DB_PATH, auto_fetch=True, demo_only=False, allow_
     async def lifespan(application):
         prices, news = load_data(db_path)
         if auto_fetch:
-            fetched = pd.to_datetime(prices['fetched_at'], utc=True, errors='coerce').min()
             news_at = pd.to_datetime(news['fetched_at'], utc=True, errors='coerce').max()
-            service.start(prices=pd.isna(fetched) or pd.Timestamp.now(tz='UTC')-fetched>pd.Timedelta(hours=6)
-                          or bool(set(ASSETS)-set(prices.ticker)),
+            service.start(prices=price_refresh_due(prices,service.status()),
                           news=pd.isna(news_at) or pd.Timestamp.now(tz='UTC')-news_at>pd.Timedelta(minutes=5))
         async def refresh_history():
             while True:
                 await asyncio.sleep(300)
                 try:
                     cached,_ = await asyncio.to_thread(load_data,db_path)
-                    fetched = pd.to_datetime(cached['fetched_at'],utc=True,errors='coerce').min()
-                    service.start(prices=pd.isna(fetched) or pd.Timestamp.now(tz='UTC')-fetched>pd.Timedelta(hours=6),news=True)
+                    service.start(prices=price_refresh_due(cached,service.status()),news=True)
                 except Exception:
                     # Keep scheduler alive after a temporary SQLite/filesystem error.
                     import logging

@@ -49,7 +49,7 @@ INDOINVEST_DEMO=1 INDOINVEST_NETWORK=0 INDOINVEST_ALLOW_REFRESH=0 python app.py
 
 Open **http://127.0.0.1:8000**. `PORT=8010` can avoid an existing local server. FastAPI serves the compiled frontend and API together. See [mobile screenshot](docs/screenshots/mobile-demo.png) and [risk section](docs/screenshots/risk-demo.png), all captured from the actual app in labeled demo mode.
 
-For market mode, set `INDOINVEST_DEMO=0` and `INDOINVEST_NETWORK=1` before starting. Downloads run in the background; unavailable providers produce partial/empty states, never automatic synthetic replacements. Quotes poll every 60 seconds; RSS every five minutes; daily history checks every five minutes and downloads after six hours. **Polling is not verified real-time exchange data.** Source timestamps and delay status remain visible. `.env.example` documents variables; the app reads the process environment, not `.env` automatically.
+For market mode, set `INDOINVEST_DEMO=0` and `INDOINVEST_NETWORK=1` before starting. Downloads run in the background; unavailable providers produce partial/empty states, never automatic synthetic replacements. Quotes poll every 60 seconds; RSS and the history scheduler check every five minutes. On weekdays after 16:30 WIB, missing same-day IDX closes trigger a fetch, retried at most every 30 minutes while unavailable; otherwise history refreshes after six hours. Providers can publish late, holidays are not independently verified, and gold/FX use separate sessions and are not treated as same-day IDX closes. **Polling is not verified real-time exchange data.** Source timestamps and delay status remain visible. `.env.example` documents variables; the app reads the process environment, not `.env` automatically.
 
 ## Reproduce the analysis
 

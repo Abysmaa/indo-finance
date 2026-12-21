@@ -34,8 +34,15 @@ def archive_file(dataset, cache_dir=CACHE_DIR):
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / f'{dataset}.csv'
     with _locks[dataset]:
-        if target.exists() and time.time() - target.stat().st_mtime < 6 * 3600:
-            return target
+        if target.exists():
+            now = pd.Timestamp.now(tz='Asia/Jakarta')
+            modified = pd.Timestamp(target.stat().st_mtime, unit='s', tz='UTC').tz_convert('Asia/Jakarta')
+            post_close = dataset in ('idx-stock-prices','global-indices') and now.weekday() < 5 and (now.hour,now.minute) >= (16,30)
+            cutoff = now.normalize() + pd.Timedelta(hours=16,minutes=30)
+            # Don't reuse a pre-close archive; after close retry at most every 30 minutes.
+            max_age = 1800 if post_close else 6 * 3600
+            if time.time()-target.stat().st_mtime < max_age and (not post_close or modified >= cutoff):
+                return target
         temporary = directory / f'.{dataset}-{uuid4().hex}.tmp'
         try:
             started, size = time.monotonic(), 0

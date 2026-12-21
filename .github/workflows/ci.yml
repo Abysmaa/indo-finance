@@ -1,0 +1,33 @@
+name: Offline analytics and dashboard
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      INDOINVEST_DEMO: '1'
+      INDOINVEST_NETWORK: '0'
+      INDOINVEST_ALLOW_REFRESH: '0'
+      INDOINVEST_DB_PATH: data/ci.db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s scripts -p 'test_*.py' -v
+      - run: python -m scripts.portfolio_report --demo --output reports/demo
+      - run: git diff --exit-code -- reports/demo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci && npm run build && npx playwright install --with-deps chromium && npm run test:e2e
+        working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-failure-evidence
+          path: frontend/test-results

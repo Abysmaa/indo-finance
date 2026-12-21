@@ -50,13 +50,16 @@ class QuoteService:
                 rows = list(executor.map(fetch, CODES))
             with get_connection(self.db_path) as conn:
                 for ticker in ('GC=F', 'USDIDR=X'):
-                    row = conn.execute('SELECT * FROM price_history WHERE ticker=? ORDER BY date DESC LIMIT 1', (ticker,)).fetchone()
+                    row = conn.execute('SELECT * FROM price_observations WHERE ticker=? ORDER BY date DESC LIMIT 1', (ticker,)).fetchone()
                     rows.append({'ticker': ticker, 'price': row['close'] if row else None,
                                  'as_of': (row['observed_date'] or row['date']) if row else None,
-                                 'fetched_at': checked.isoformat(), 'precision': 'date',
+                                 'fetched_at': row['fetched_at'] if row else None, 'precision': 'date',
                                  'source': row['source'] if row else 'Cache kosong',
-                                 'unit': row['unit'] if row else '', 'status': 'end_of_day',
-                                 'basis': 'daily_close', 'error': None})
+                                 'unit': row['unit'] if row else '', 'status': 'end_of_day' if row else 'unavailable',
+                                 'basis': 'daily_close', 'error': None if row else 'No observed daily cache',
+                                 'fx_date': row['fx_date'] if row else None,
+                                 'fx_status': row['fx_status'] if row else None,
+                                 'session_verified': bool(row['session_verified']) if row else False})
             self.cached = {'quotes': rows, 'checked_at': checked.isoformat(),
                            'refresh_seconds': 60, 'realtime_verified': False}
             self.expires = time.monotonic() + 60

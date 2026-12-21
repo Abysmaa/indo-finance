@@ -108,6 +108,8 @@ def alternative_prices(ticker, start, end):
     if ticker == 'USDIDR=X':
         try:
             return frankfurter_prices(start, end)
-        except (requests.RequestException, ValueError, KeyError, TypeError):
-            return archive_prices(ticker, start, end)
+        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+            frame=archive_prices(ticker, start, end)
+            frame.attrs['provider_warnings']=[f'Frankfurter unavailable ({type(exc).__name__}); archive FX fallback used']
+            return frame
     return archive_prices(ticker, start, end)

@@ -30,6 +30,11 @@ class PriceTests(unittest.TestCase):
             with get_connection(path) as conn:
                 gold = pd.read_sql_query("SELECT * FROM price_history WHERE ticker='GC=F' ORDER BY date", conn)
                 stock = pd.read_sql_query("SELECT * FROM price_history WHERE ticker='BBCA.JK' ORDER BY date", conn)
+                native = pd.read_sql_query("SELECT * FROM price_observations WHERE ticker='GC=F' ORDER BY date",conn)
+            self.assertEqual(native.date.tolist(),['2026-01-02','2026-01-05'])
+            self.assertEqual(native.observed_date.tolist(),native.date.tolist())
+            self.assertEqual(native.fx_date.tolist(),native.date.tolist())
+            self.assertEqual(native.session_verified.tolist(),[0,0])
             # No gold backfilled before its first observation; no conversion to grams.
             self.assertEqual(gold['date'].tolist(), ['2026-01-02', '2026-01-03', '2026-01-05'])
             np.testing.assert_allclose(gold['close'], [2000 * 15100, 2000 * 15200, 2020 * 15200])

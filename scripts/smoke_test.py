@@ -25,6 +25,14 @@ def main():
             counts = dict(conn.execute('SELECT ticker, COUNT(*) FROM price_history GROUP BY ticker'))
             news_count = conn.execute('SELECT COUNT(*) FROM news_sentiment').fetchone()[0]
             sample = conn.execute('SELECT * FROM news_sentiment LIMIT 1').fetchone()
+            native=[dict(row) for row in conn.execute('''SELECT ticker,COUNT(*) observations,
+                    MIN(observed_date) first_observed,MAX(observed_date) last_observed,
+                    SUM(CASE WHEN session_verified=0 THEN 1 ELSE 0 END) unverified_sessions,
+                    MAX(fetched_at) last_fetched FROM price_observations GROUP BY ticker''')]
+            integrity=conn.execute('PRAGMA integrity_check').fetchone()[0]
+        print(json.dumps({'native_observations':native,'sqlite_integrity':integrity},indent=2))
+        assert all(row['observations']>0 for row in native) and len(native)==len(TICKERS),native
+        assert integrity=='ok',integrity
         assert not prices['errors'], f"Fetch harga gagal: {prices['errors']}"
         assert not news['errors'], f"Fetch berita gagal: {news['errors']}"
         assert all(counts.get(ticker, 0) > 0 for ticker in TICKERS), counts

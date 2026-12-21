@@ -22,7 +22,7 @@ class MetricsTests(unittest.TestCase):
         self.assertAlmostEqual(result['total_return_pct'], 10)
         self.assertAlmostEqual(result['cagr_pct'], cagr * 100)
         self.assertAlmostEqual(result['volatility_pct'], vol * 100)
-        self.assertAlmostEqual(result['sharpe_ratio'], (cagr - .06) / vol)
+        self.assertAlmostEqual(result['sharpe_ratio'], (np.mean([.2,-.25,110/90-1])-((1.06)**(1/252)-1))/np.std([.2,-.25,110/90-1],ddof=1)*np.sqrt(252))
         self.assertAlmostEqual(result['max_drawdown_pct'], -25)
 
     def test_empty_single_flat_invalid(self):
@@ -41,17 +41,18 @@ class MetricsTests(unittest.TestCase):
             result = calculate_metrics(prices(values))
             self.assertTrue(all(v is None or np.isfinite(v) for v in result.values()), result)
 
-    def test_missing_day_is_forward_filled(self):
+    def test_missing_day_is_excluded_from_risk_statistics(self):
         missing = calculate_metrics(prices([100, np.nan, 110, 110]))
         filled = calculate_metrics(prices([100, 100, 110, 110]))
-        self.assertEqual(missing, filled)
+        self.assertNotEqual(missing['volatility_pct'], filled['volatility_pct'])
+        self.assertAlmostEqual(missing['volatility_pct'],np.std([.1,0],ddof=1)*np.sqrt(252)*100)
 
 
 class BacktestTests(unittest.TestCase):
     def test_execution_and_ledger(self):
         close = prices([100., 110., 120., 90., 80.])
         news = prices([1., 1., 1., -1., -1.])
-        result = run_backtest(close, news, initial_capital=1000, sma_period=2, sentiment_window=1)
+        result = run_backtest(close, news, initial_capital=1000, sma_period=2, sentiment_window=1,fee_bps=0,slippage_bps=0,min_news_days=1)
         # Day 2 buy signal executes day 3 at 120. Day 4 sell executes day 5 at 80.
         self.assertEqual(result['trades']['action'].tolist(), ['BUY', 'SELL'])
         self.assertEqual(result['trades']['date'].tolist(), [close.index[2], close.index[4]])
@@ -74,8 +75,8 @@ class BacktestTests(unittest.TestCase):
         first = prices([1., 1., 1., 1., 1.])
         second = first.copy()
         second.iloc[-1] = -1
-        a = run_backtest(close, first, sma_period=2, sentiment_window=1)
-        b = run_backtest(close, second, sma_period=2, sentiment_window=1)
+        a = run_backtest(close, first, sma_period=2, sentiment_window=1,fee_bps=0,slippage_bps=0,min_news_days=1)
+        b = run_backtest(close, second, sma_period=2, sentiment_window=1,fee_bps=0,slippage_bps=0,min_news_days=1)
         pd.testing.assert_series_equal(a['curve']['strategy'], b['curve']['strategy'])
 
     def test_news_dates_and_rolling(self):
@@ -83,7 +84,8 @@ class BacktestTests(unittest.TestCase):
         news = pd.DataFrame({'published_at': ['2024-01-07T02:00:00Z', '2024-01-07T03:00:00Z', None],
                              'score': [1., 0., -1.]})
         result = run_backtest(close, news, sentiment_window=2)
-        self.assertEqual(result['curve']['sentiment'].tolist(), [.25, 0.])
+        self.assertEqual(result['curve']['sentiment'].iloc[0],.5)
+        self.assertTrue(np.isnan(result['curve']['sentiment'].iloc[1]))
 
     def test_validation(self):
         for kwargs in ({'initial_capital': 0}, {'sma_period': 0}, {'sentiment_window': -1},
@@ -92,8 +94,8 @@ class BacktestTests(unittest.TestCase):
                 run_backtest(prices([100]), **kwargs)
 
     def test_gaps_do_not_produce_portfolio_spikes(self):
-        result = run_backtest(prices([np.nan, 100, np.nan, 110, 110]), sma_period=2)
-        np.testing.assert_allclose(result['curve']['buy_and_hold'], [10_000_000, 10_000_000, 11_000_000, 11_000_000])
+        result = run_backtest(prices([np.nan, 100, np.nan, 110, 110]), sma_period=2,fee_bps=0,slippage_bps=0)
+        np.testing.assert_allclose(result['curve']['buy_and_hold'], [10_000_000, 11_000_000, 11_000_000])
         self.assertTrue(np.isfinite(result['curve'][['strategy', 'buy_and_hold']]).all().all())
         with self.assertRaises(ValueError):
             run_backtest(prices([1e-300, 1e300]))

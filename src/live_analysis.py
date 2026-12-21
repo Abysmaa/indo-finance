@@ -20,7 +20,10 @@ def analyze_assets(prices, news, quote_snapshot, now=None):
             sma = None
         trend = 'Belum cukup histori' if sma is None else 'Di atas SMA20' if last > sma else 'Di bawah SMA20' if last < sma else 'Setara SMA20'
         dated = pd.to_datetime(news['published_at'], utc=True, errors='coerce')
-        recent = news[(news['ticker'] == ticker) & dated.between(now - pd.Timedelta(hours=24), now)].copy()
+        raw_available=news.get('available_at',news.get('fetched_at',news['published_at']))
+        if 'fetched_at' in news:raw_available=raw_available.fillna(news['fetched_at'])
+        available = pd.to_datetime(raw_available,utc=True,errors='coerce')
+        recent = news[(news['ticker'] == ticker) & dated.between(now - pd.Timedelta(hours=24), now) & available.le(now)].copy()
         scores = pd.to_numeric(recent['score'], errors='coerce')
         recent = recent[np.isfinite(scores) & scores.between(-1, 1)]
         sentiment = float(pd.to_numeric(recent['score']).mean()) if not recent.empty else None
@@ -36,6 +39,7 @@ def analyze_assets(prices, news, quote_snapshot, now=None):
                        'daily_close': last, 'daily_observed_date': observed,
                        'sma20': sma, 'trend': trend, 'indicator_basis': '20 bar histori harian adjusted/konversi IDR',
                        'news_count_24h': len(recent), 'sentiment_24h': sentiment, 'sentiment_label': label,
+                       'news_model_versions': recent['model_version'].fillna('unknown legacy').value_counts().to_dict() if 'model_version' in recent else {'unknown legacy':len(recent)},
                        'news_as_of': str(headlines['published_at'].max()) if not headlines.empty else None,
                        'headlines': [{'title': row['title'], 'url': row['url'], 'source': row['source'],
                                       'published_at': str(row['published_at'])} for _, row in headlines.iterrows()],

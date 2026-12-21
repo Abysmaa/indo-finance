@@ -10,7 +10,8 @@ import numpy as np
 import pandas as pd
 import requests
 
-from .database import DEFAULT_DB_PATH, save_news, save_prices
+from .database import DEFAULT_DB_PATH, save_news, save_prices, save_observations
+from .observations import session_metadata
 from .sentiment import analyze_sentiment, clean_text
 from .market_data import download_prices
 
@@ -23,7 +24,7 @@ NEWS_QUERIES = {
     'BBRI.JK': '"saham BBRI" OR "Bank Rakyat Indonesia"',
     'BMRI.JK': '"saham BMRI" OR "Bank Mandiri"',
     '^JKSE': 'IHSG',
-    'GC=F': '"harga emas antam"',
+    'GC=F': '"emas berjangka" OR "gold futures" OR "harga emas dunia"',
 }
 
 
@@ -60,6 +61,7 @@ def fetch_prices(start=None, end=None, db_path=DEFAULT_DB_PATH):
     counts = {}
     if series:
         aligned = pd.concat(series, axis=1, sort=True).sort_index().ffill()
+        raw_gold = series.get('GC=F')
         observed = {ticker: pd.Series(close.index, index=close.index).reindex(aligned.index).ffill()
                     for ticker, close in series.items()}
         if 'GC=F' in aligned:
@@ -71,7 +73,7 @@ def fetch_prices(start=None, end=None, db_path=DEFAULT_DB_PATH):
                                              + ' × ' + metadata['USDIDR=X'].get('source', 'Yahoo Finance'))
                 metadata['GC=F']['source_symbol'] = 'GC=F × USD/IDR'
                 metadata['GC=F']['price_basis'] = 'futures_close × ' + metadata['USDIDR=X'].get('price_basis', 'fx_close')
-                observed['GC=F'] = pd.concat([observed['GC=F'], observed['USDIDR=X']], axis=1).min(axis=1)
+                # The gold observation date is the gold session, not min(gold, FX).
             else:
                 aligned = aligned.drop(columns='GC=F')
                 errors['GC=F'] = 'Konversi emas gagal: kurs USDIDR=X tidak tersedia'
@@ -91,6 +93,30 @@ def fetch_prices(start=None, end=None, db_path=DEFAULT_DB_PATH):
                      'fetched_at': datetime.now(timezone.utc).isoformat()}
                     for day, value in valid.items()]
             try:
+                native = []
+                for day, value in valid.items():
+                    if day not in series[ticker].index:
+                        continue  # comparison carry, not an observation/execution
+                    row = {'ticker': ticker, 'date': day.date().isoformat(), 'close': float(value),
+                        'currency': currency, 'source': metadata[ticker].get('source', 'Yahoo Finance'),
+                        'source_url': metadata[ticker].get('source_url', 'https://finance.yahoo.com/'),
+                        'source_symbol': metadata[ticker].get('source_symbol', ticker),
+                        'price_basis': metadata[ticker].get('price_basis', 'adjusted_close'),
+                        'unit': PRICE_UNITS[ticker], 'observed_date': day.date().isoformat(),
+                        'fetched_at': datetime.now(timezone.utc).isoformat(), 'is_observed': 1,
+                        **session_metadata(ticker, day, metadata[ticker].get('source', 'Yahoo Finance'))}
+                    warnings=metadata[ticker].get('provider_warnings',[])
+                    if ticker=='GC=F':warnings=warnings+metadata['USDIDR=X'].get('provider_warnings',[])
+                    if warnings:row['calendar_note']+='; '+'; '.join(warnings)
+                    if ticker == 'GC=F':
+                        fx_day = observed['USDIDR=X'].loc[day]
+                        if pd.isna(fx_day) or (day-fx_day).days > 7:
+                            continue  # no future or excessively stale conversion rate
+                        row.update(raw_close=float(raw_gold.loc[day]), fx_rate=float(aligned.loc[day, 'USDIDR=X']),
+                                   fx_date=fx_day.date().isoformat(), fx_source=metadata['USDIDR=X'].get('source', 'Yahoo Finance'),
+                                   fx_status='same_day_reference' if fx_day == day else 'carried_reference')
+                    native.append(row)
+                save_observations(native, db_path)
                 counts[ticker] = save_prices(rows, db_path)
             except Exception as exc:
                 errors[ticker] = str(exc)
@@ -152,6 +178,7 @@ def fetch_news(queries=None, db_path=DEFAULT_DB_PATH, limit=30):
                              'description': description,
                              'published_at': _published_at(entry),
                              'fetched_at': datetime.now(timezone.utc).isoformat(),
+                             'available_at': datetime.now(timezone.utc).isoformat(),
                              'source': clean_text(entry.get('source', {}).get('title', 'Google News')),
                              **analyze_sentiment(title + ' ' + description)})
             if not rows:

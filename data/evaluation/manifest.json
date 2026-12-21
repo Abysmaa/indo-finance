@@ -1,0 +1,9 @@
+{
+  "status": "blocked_pending_human_annotations_and_permissions",
+  "human_labeled_examples": 0,
+  "ambiguous_excluded": null,
+  "test_scores": null,
+  "ml_comparison": "not_run",
+  "template_only": true,
+  "note": "No raw third-party articles or invented labels are distributed. See docs/sentiment/EVALUATION.md."
+}

@@ -16,7 +16,7 @@ ASSETS = {'BBCA.JK': 'Bank Central Asia', 'BBRI.JK': 'Bank Rakyat Indonesia',
 def load_data(db_path=DEFAULT_DB_PATH):
     init_db(db_path)
     with get_connection(db_path) as conn:
-        prices = pd.read_sql_query('SELECT * FROM price_history ORDER BY date', conn)
+        prices = pd.read_sql_query('SELECT * FROM price_observations ORDER BY date', conn)
         news = pd.read_sql_query('SELECT * FROM news_sentiment ORDER BY published_at DESC', conn)
     prices['date'] = pd.to_datetime(prices['date'])
     news['published_at'] = pd.to_datetime(news['published_at'], utc=True, errors='coerce')
@@ -63,14 +63,20 @@ class Ingestion:
 
 def demo_data():
     """Deterministic synthetic data; never persisted or mixed with live data."""
-    dates = pd.bdate_range(end=pd.Timestamp.today().normalize(), periods=756)
+    dates = pd.bdate_range(end='2025-12-31', periods=756)
     rng = np.random.default_rng(42)
     rows, articles = [], []
     for i, ticker in enumerate(ASSETS):
         values = [9000, 4500, 6500, 7000, 32_000_000][i] * np.exp(
             np.cumsum(rng.normal(.00025 + i * .00003, .011 + i * .001, len(dates))))
         rows.extend({'ticker': ticker, 'date': day, 'close': value,
-                     'currency': 'POINTS' if ticker == '^JKSE' else 'IDR'}
+                     'currency': 'POINTS' if ticker == '^JKSE' else 'IDR',
+                     'source':'Synthetic demo v2; seed 42', 'source_url':'', 'source_symbol':ticker,
+                     'price_basis':'synthetic_adjusted_close', 'unit':'IDR/troy ounce' if ticker=='GC=F' else 'index points' if ticker=='^JKSE' else 'IDR/share',
+                     'observed_date':day.date().isoformat(), 'is_observed':1, 'session_verified':1,
+                     'session_close_at':(day+pd.Timedelta(hours=16,minutes=30)).tz_localize('Asia/Jakarta').tz_convert('UTC').isoformat(),
+                     'calendar_note':'Synthetic weekday calendar; not real exchange holidays',
+                     'fetched_at':'2026-01-01T00:00:00+00:00', 'fx_date':None, 'fx_status':None, 'fx_source':None}
                     for day, value in zip(dates, values))
         for j, day in enumerate(dates[::3]):
             score = float(rng.choice([-1, 0, 1]))
@@ -78,5 +84,8 @@ def demo_data():
             articles.append({'ticker': ticker, 'title': f'[DEMO] {ASSETS[ticker]} — skenario {label.lower()} {j + 1}',
                              'description': 'Berita sintetis untuk demonstrasi dashboard.',
                              'url': None, 'source': 'Simulasi', 'score': score, 'label': label,
-                             'published_at': day.tz_localize('Asia/Jakarta').tz_convert('UTC'), 'day': day})
+                             'published_at': (day+pd.Timedelta(hours=12)).tz_localize('Asia/Jakarta').tz_convert('UTC'),
+                             'available_at':(day+pd.Timedelta(hours=12)).tz_localize('Asia/Jakarta').tz_convert('UTC'),
+                             'fetched_at':(day+pd.Timedelta(hours=12)).tz_localize('Asia/Jakarta').tz_convert('UTC').isoformat(),
+                             'model_version':'synthetic-label-fixture', 'day': day})
     return pd.DataFrame(rows), pd.DataFrame(articles)

@@ -7,7 +7,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app import create_app
-from src.database import save_prices
+from src.database import save_observations
 
 
 class WebAPITests(unittest.TestCase):
@@ -22,7 +22,7 @@ class WebAPITests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_empty_database_demo_and_all_assets(self):
-        response = self.client.get('/api/dashboard')
+        response = self.client.get('/api/dashboard',params={'mode':'demo','start':'2023-02-08','end':'2025-12-31'})
         self.assertEqual(response.status_code, 200, response.text)
         result = response.json()
         self.assertTrue(result['demo'])
@@ -34,8 +34,13 @@ class WebAPITests(unittest.TestCase):
         self.assertNotIn('Infinity', response.text)
 
     def test_market_cache_and_missing_data(self):
-        save_prices([{'ticker': 'GC=F', 'date': '2026-01-01', 'close': 30_000_000, 'currency': 'IDR'},
-                     {'ticker': 'GC=F', 'date': '2026-01-02', 'close': 30_300_000, 'currency': 'IDR'}], self.db)
+        rows=[]
+        for day,value in [('2026-01-01',30_000_000),('2026-01-02',30_300_000)]:
+            rows.append({'ticker':'GC=F','date':day,'observed_date':day,'close':value,'currency':'IDR',
+                         'source':'Test fixture','source_url':'','source_symbol':'GC=F','unit':'IDR/troy ounce',
+                         'price_basis':'futures_close','fetched_at':'2026-01-03T00:00:00Z','is_observed':1,
+                         'session_verified':0,'session_close_at':None})
+        save_observations(rows,self.db)
         result = self.client.get('/api/dashboard', params={'ticker': 'GC=F', 'start': '2026-01-01', 'end': '2026-01-02'}).json()
         self.assertFalse(result['demo'])
         self.assertEqual(result['sources'][0]['ticker'], 'GC=F')
@@ -54,7 +59,7 @@ class WebAPITests(unittest.TestCase):
         for params in ({'start':'2026-05-01','end':'2026-01-01'}, {'ticker':'INVALID'},
                        {'sma':0}, {'risk_free':'nan'}, {'window':0}, {'threshold':2}, {'mode':'invalid'}):
             self.assertEqual(self.client.get('/api/dashboard',params=params).status_code,422,params)
-        result = self.client.get('/api/dashboard',params={'mode':'demo','ticker':'GC=F','sma':2,'window':1,'threshold':0}).json()
+        result = self.client.get('/api/dashboard',params={'mode':'demo','ticker':'GC=F','sma':2,'window':1,'threshold':0,'start':'2023-02-08','end':'2025-12-31'}).json()
         self.assertEqual(result['ticker'],'GC=F')
         self.assertTrue(result['demo'])
         self.assertGreater(len(result['trades']),0)

@@ -21,6 +21,8 @@ converted into success claims.
 | Linux / hosted GitHub Actions | **Not run locally**; workflow supplied, remote result not claimed |
 | Human sentiment benchmark / optional ML inference | **Not run, blocked**: permissioned adjudicated data, reviewed immutable checkpoint/license and optional compute/dependencies unavailable |
 | Public deployment, release tag, default-branch change | **Not performed**, requires owner review/approval |
+| Push `feat/portfolio-release` | Succeeded; remote SHA matched local after initial push |
+| Draft PR creation targeting `checkpoint/tahap-1` | **Blocked**: T3 token denied `Resource not accessible by personal access token`; GitHub connector returned HTTP 403 `Resource not accessible by integration`. No PR URL exists. See `docs/pull-request.md`. |
 
 Tests cover independent hand calculations for conventional periodic Sharpe,
 costs/cash/position, missing/invalid prices, empty/single/flat series, native

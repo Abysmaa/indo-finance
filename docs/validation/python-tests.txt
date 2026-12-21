@@ -1,0 +1,65 @@
+<repository>\.venv-release\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+test_alternatives_precede_direct_yahoo (test_alternatives.AlternativeTests.test_alternatives_precede_direct_yahoo) ... Sumber alternatif BBCA.JK gagal (ValueError); mencoba Yahoo langsung
+ok
+test_archive_download_is_cached_and_html_rejected (test_alternatives.AlternativeTests.test_archive_download_is_cached_and_html_rejected) ... ok
+test_existing_database_migration_preserves_rows (test_alternatives.AlternativeTests.test_existing_database_migration_preserves_rows) ... ok
+test_fx_base_validation_and_observation_dates (test_alternatives.AlternativeTests.test_fx_base_validation_and_observation_dates) ... ok
+test_stock_adjusted_close_and_exclusive_end (test_alternatives.AlternativeTests.test_stock_adjusted_close_and_exclusive_end) ... ok
+test_empty_no_news_warmup (test_analytics.BacktestTests.test_empty_no_news_warmup) ... ok
+test_execution_and_ledger (test_analytics.BacktestTests.test_execution_and_ledger) ... ok
+test_future_news_does_not_change_past (test_analytics.BacktestTests.test_future_news_does_not_change_past) ... ok
+test_gaps_do_not_produce_portfolio_spikes (test_analytics.BacktestTests.test_gaps_do_not_produce_portfolio_spikes) ... ok
+test_news_dates_and_rolling (test_analytics.BacktestTests.test_news_dates_and_rolling) ... ok
+test_validation (test_analytics.BacktestTests.test_validation) ... ok
+test_empty_single_flat_invalid (test_analytics.MetricsTests.test_empty_single_flat_invalid) ... ok
+test_extreme_prices_never_return_nan_or_inf (test_analytics.MetricsTests.test_extreme_prices_never_return_nan_or_inf) ... ok
+test_formulas (test_analytics.MetricsTests.test_formulas) ... ok
+test_missing_day_is_excluded_from_risk_statistics (test_analytics.MetricsTests.test_missing_day_is_excluded_from_risk_statistics) ... ok
+test_empty_database_demo_and_all_assets (test_api.WebAPITests.test_empty_database_demo_and_all_assets) ... ok
+test_market_cache_and_missing_data (test_api.WebAPITests.test_market_cache_and_missing_data) ... ok
+test_parameters_and_strategy (test_api.WebAPITests.test_parameters_and_strategy) ... ok
+test_refresh_is_explicit (test_api.WebAPITests.test_refresh_is_explicit) ... ok
+test_all_assets_empty_data_not_neutral_or_synthetic (test_live_analysis.AnalysisTests.test_all_assets_empty_data_not_neutral_or_synthetic) ... ok
+test_api_analysis_has_five_assets_without_network_dependency (test_live_analysis.AnalysisTests.test_api_analysis_has_five_assets_without_network_dependency) ... ok
+test_news_excludes_future_old_and_invalid_scores (test_live_analysis.AnalysisTests.test_news_excludes_future_old_and_invalid_scores) ... ok
+test_news_job_reports_actual_check_time (test_live_analysis.AnalysisTests.test_news_job_reports_actual_check_time) ... ok
+test_holidays_fill_legs_before_gold_conversion (test_prices.PriceTests.test_holidays_fill_legs_before_gold_conversion) ... ok
+test_no_usd_gold_saved_as_idr_when_fx_fails (test_prices.PriceTests.test_no_usd_gold_saved_as_idr_when_fx_fails) ... Harga USDIDR=X gagal: Respons harga kosong
+ok
+test_market_timestamp_not_download_timestamp (test_quotes.QuoteTests.test_market_timestamp_not_download_timestamp) ... ok
+test_unavailable_quotes_cached_without_fake_market_time (test_quotes.QuoteTests.test_unavailable_quotes_cached_without_fake_market_time) ... ok
+test_api_validation_refresh_auth_and_rate_limit (test_release.ReleaseMethodologyTests.test_api_validation_refresh_auth_and_rate_limit) ... ok
+test_comparison_carry_and_unknown_legacy_are_excluded (test_release.ReleaseMethodologyTests.test_comparison_carry_and_unknown_legacy_are_excluded) ... ok
+test_cost_cash_qty_and_no_forced_liquidation_by_hand (test_release.ReleaseMethodologyTests.test_cost_cash_qty_and_no_forced_liquidation_by_hand) ... ok
+test_csv_injection_and_empty_headers (test_release.ReleaseMethodologyTests.test_csv_injection_and_empty_headers) ... ok
+test_daily_sharpe_by_hand (test_release.ReleaseMethodologyTests.test_daily_sharpe_by_hand) ... ok
+test_demo_reproducible_and_api_exports_are_explicit (test_release.ReleaseMethodologyTests.test_demo_reproducible_and_api_exports_are_explicit) ... ok
+test_drawdown_episode (test_release.ReleaseMethodologyTests.test_drawdown_episode) ... ok
+test_evaluation_arithmetic_and_empty_dataset_blocker (test_release.ReleaseMethodologyTests.test_evaluation_arithmetic_and_empty_dataset_blocker) ... ok
+test_evaluation_chronology_and_group_leakage (test_release.ReleaseMethodologyTests.test_evaluation_chronology_and_group_leakage) ... ok
+test_lexicon_regressions_are_not_evaluation_claims (test_release.ReleaseMethodologyTests.test_lexicon_regressions_are_not_evaluation_claims) ... ok
+test_matched_benchmark_and_correlations (test_release.ReleaseMethodologyTests.test_matched_benchmark_and_correlations) ... ok
+test_monthly_gap_and_boundary (test_release.ReleaseMethodologyTests.test_monthly_gap_and_boundary) ... ok
+test_no_holiday_execution_and_late_news (test_release.ReleaseMethodologyTests.test_no_holiday_execution_and_late_news) ... ok
+test_observation_validation_and_non_destructive_legacy (test_release.ReleaseMethodologyTests.test_observation_validation_and_non_destructive_legacy) ... ok
+test_sql_matches_python_without_price_news_multiplication (test_release.ReleaseMethodologyTests.test_sql_matches_python_without_price_news_multiplication) ... ok
+test_unverified_futures_cannot_trade (test_release.ReleaseMethodologyTests.test_unverified_futures_cannot_trade) ... ok
+test_yearly_incomplete_and_constant_correlation (test_release.ReleaseMethodologyTests.test_yearly_incomplete_and_constant_correlation) ... ok
+test_adjusted_close_and_symbol_check (test_yahoo.YahooTests.test_adjusted_close_and_symbol_check) ... ok
+test_failure_preserves_cache_and_startup_recovers_partial_cache (test_yahoo.YahooTests.test_failure_preserves_cache_and_startup_recovers_partial_cache) ... Harga BMRI.JK gagal: offline
+Harga BBRI.JK gagal: offline
+Harga ^JKSE gagal: offline
+Harga BBCA.JK gagal: offline
+Harga GC=F gagal: offline
+Harga USDIDR=X gagal: offline
+ok
+test_host_failover (test_yahoo.YahooTests.test_host_failover) ... ok
+test_rate_limit_stops_immediately (test_yahoo.YahooTests.test_rate_limit_stops_immediately) ... ok
+test_retry_bounded_and_proxy_credentials_not_exposed (test_yahoo.YahooTests.test_retry_bounded_and_proxy_credentials_not_exposed) ... ok
+test_yfinance_deadline (test_yahoo.YahooTests.test_yfinance_deadline) ... ok
+
+----------------------------------------------------------------------
+Ran 50 tests in 12.996s
+
+OK

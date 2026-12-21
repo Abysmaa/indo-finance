@@ -1,0 +1,13 @@
+{
+  "python": "3.12.10",
+  "health": {
+    "status": "ok"
+  },
+  "source_mode": "demo",
+  "metric_assets": 5,
+  "correlation_cells": 25,
+  "observations": 3780,
+  "strict_json": "passed; no NaN/Infinity",
+  "refresh_enabled": false,
+  "public_deployment": false
+}

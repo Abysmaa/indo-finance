@@ -1,0 +1,15 @@
+
+> indoinvest-sentinel-web@1.0.0 test:e2e
+> playwright test
+
+
+Running 6 tests using 1 worker
+
+  ok 1 tests\dashboard.spec.ts:8:1 › offline dashboard, performance, correlation, units and CSV (6.1s)
+  ok 2 tests\dashboard.spec.ts:26:1 › all four pages, headline model, strategy costs and gold filters (10.6s)
+  ok 3 tests\dashboard.spec.ts:49:1 › mobile navigation, tables and empty interval (4.5s)
+  ok 4 tests\dashboard.spec.ts:62:1 › mocked refresh and polling preserve draft filters and strategy inputs (3.4s)
+  ok 5 tests\dashboard.spec.ts:81:1 › mocked API failure displays recoverable error (651ms)
+  ok 6 tests\dashboard.spec.ts:87:1 › partial data is disclosed without silently substituting demo (4.0s)
+
+  6 passed (31.0s)

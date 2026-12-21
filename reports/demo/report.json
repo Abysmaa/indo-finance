@@ -1,0 +1,229 @@
+{
+  "mode": "SYNTHETIC_DEMO_SEED_42",
+  "period_start": "2023-02-08",
+  "period_end": "2025-12-31",
+  "insights": [
+    "SYNTHETIC DEMO: all prices and headlines in this case study are generated, not market results.",
+    "GC=F has the highest measured own-calendar return (49.68%). Different coverage may limit comparison.",
+    "BMRI.JK has the deepest measured drawdown (-42.49%). This is descriptive, not a forecast.",
+    "1260 cached news items in the selected period. No-news and neutral are distinct; publication is not proof of historical availability.",
+    "Headline label distribution: Positif 426, Netral 431, Negatif 403. Lexicon descriptions are not price predictions.",
+    "BBCA.JK minus IHSG: -58.32 percentage points on 756 common observations (2023-02-08 to 2025-12-31); not alpha.",
+    "BBRI.JK minus IHSG: -45.55 percentage points on 756 common observations (2023-02-08 to 2025-12-31); not alpha.",
+    "BMRI.JK minus IHSG: -64.22 percentage points on 756 common observations (2023-02-08 to 2025-12-31); not alpha.",
+    "3780 genuine provider observations across 5/5 assets; exchange-calendar completeness is unverified."
+  ],
+  "strategy": [
+    {
+      "ticker": "BBCA.JK",
+      "summary": {
+        "strategy": {
+          "total_return_pct": -12.141855967843352,
+          "cagr_pct": -4.37450758785106,
+          "volatility_pct": 7.607474489578911,
+          "sharpe_ratio": -1.295176071573784,
+          "max_drawdown_pct": -13.85900846919016,
+          "final_value": 8785814.403215665,
+          "trades": 62,
+          "fees": 579616.9888817437,
+          "slippage_cost": 289808.40825079905,
+          "net_cost": 869425.3971325428
+        },
+        "buy_and_hold": {
+          "total_return_pct": -13.90259597289093,
+          "cagr_pct": -5.041118678295526,
+          "volatility_pct": 17.244713054085683,
+          "sharpe_ratio": -0.5411580275582242,
+          "max_drawdown_pct": -29.521472240500334,
+          "final_value": 8609740.402710907,
+          "trades": 1,
+          "fees": 9990.00999000999,
+          "slippage_cost": 4992.508740634702,
+          "net_cost": 14982.518730644693
+        }
+      },
+      "methodology": {
+        "proxy_simulation": true,
+        "fee_bps": 10.0,
+        "slippage_bps": 5.0,
+        "news_days": 252,
+        "min_news_days": 5,
+        "news_sufficient": true,
+        "news_first_available": "2023-02-08T05:00:00+00:00",
+        "news_last_available": "2025-12-29T05:00:00+00:00",
+        "blocked_reason": null,
+        "cutoff": "16:30 Asia/Jakarta for IDX; explicit verified close otherwise",
+        "sizing": "all-in fractional; no lot/margin/roll/tax model; no forced final liquidation"
+      }
+    },
+    {
+      "ticker": "BBRI.JK",
+      "summary": {
+        "strategy": {
+          "total_return_pct": -24.11917440559571,
+          "cagr_pct": -9.096790912204956,
+          "volatility_pct": 9.163444238545978,
+          "sharpe_ratio": -1.593860737913395,
+          "max_drawdown_pct": -25.924333440792267,
+          "final_value": 7588082.559440428,
+          "trades": 82,
+          "fees": 712476.1563543563,
+          "slippage_cost": 356237.74237625516,
+          "net_cost": 1068713.8987306114
+        },
+        "buy_and_hold": {
+          "total_return_pct": -1.1529867795143867,
+          "cagr_pct": -0.3999313647265079,
+          "volatility_pct": 19.461184976155213,
+          "sharpe_ratio": -0.22202196877468158,
+          "max_drawdown_pct": -32.29008993131471,
+          "final_value": 9884701.322048562,
+          "trades": 1,
+          "fees": 9990.009990009992,
+          "slippage_cost": 4992.508740634479,
+          "net_cost": 14982.518730644471
+        }
+      },
+      "methodology": {
+        "proxy_simulation": true,
+        "fee_bps": 10.0,
+        "slippage_bps": 5.0,
+        "news_days": 252,
+        "min_news_days": 5,
+        "news_sufficient": true,
+        "news_first_available": "2023-02-08T05:00:00+00:00",
+        "news_last_available": "2025-12-29T05:00:00+00:00",
+        "blocked_reason": null,
+        "cutoff": "16:30 Asia/Jakarta for IDX; explicit verified close otherwise",
+        "sizing": "all-in fractional; no lot/margin/roll/tax model; no forced final liquidation"
+      }
+    },
+    {
+      "ticker": "BMRI.JK",
+      "summary": {
+        "strategy": {
+          "total_return_pct": 4.260601870007563,
+          "cagr_pct": 1.4522088903427783,
+          "volatility_pct": 9.147971059941963,
+          "sharpe_ratio": -0.4393448133829422,
+          "max_drawdown_pct": -15.560212513003135,
+          "final_value": 10426060.187000757,
+          "trades": 69,
+          "fees": 670925.5091639579,
+          "slippage_cost": 335460.5061784447,
+          "net_cost": 1006386.0153424026
+        },
+        "buy_and_hold": {
+          "total_return_pct": -19.789554972707545,
+          "cagr_pct": -7.336934027639909,
+          "volatility_pct": 20.85285003766848,
+          "sharpe_ratio": -0.5277208515903363,
+          "max_drawdown_pct": -42.578126722221064,
+          "final_value": 8021044.502729245,
+          "trades": 1,
+          "fees": 9990.00999000999,
+          "slippage_cost": 4992.508740634032,
+          "net_cost": 14982.518730644022
+        }
+      },
+      "methodology": {
+        "proxy_simulation": true,
+        "fee_bps": 10.0,
+        "slippage_bps": 5.0,
+        "news_days": 252,
+        "min_news_days": 5,
+        "news_sufficient": true,
+        "news_first_available": "2023-02-08T05:00:00+00:00",
+        "news_last_available": "2025-12-29T05:00:00+00:00",
+        "blocked_reason": null,
+        "cutoff": "16:30 Asia/Jakarta for IDX; explicit verified close otherwise",
+        "sizing": "all-in fractional; no lot/margin/roll/tax model; no forced final liquidation"
+      }
+    },
+    {
+      "ticker": "^JKSE",
+      "summary": {
+        "strategy": {
+          "total_return_pct": -6.9840621612108915,
+          "cagr_pct": -2.4707486851039384,
+          "volatility_pct": 13.046518401504828,
+          "sharpe_ratio": -0.5666140420959713,
+          "max_drawdown_pct": -23.717332133080117,
+          "final_value": 9301593.783878911,
+          "trades": 74,
+          "fees": 676335.9156820597,
+          "slippage_cost": 338168.03686542535,
+          "net_cost": 1014503.952547485
+        },
+        "buy_and_hold": {
+          "total_return_pct": 44.32976454283648,
+          "cagr_pct": 13.518327160906917,
+          "volatility_pct": 21.792532281183167,
+          "sharpe_ratio": 0.40259672203840835,
+          "max_drawdown_pct": -24.379242274155743,
+          "final_value": 14432976.454283647,
+          "trades": 1,
+          "fees": 9990.009990009992,
+          "slippage_cost": 4992.508740633776,
+          "net_cost": 14982.51873064377
+        }
+      },
+      "methodology": {
+        "proxy_simulation": true,
+        "fee_bps": 10.0,
+        "slippage_bps": 5.0,
+        "news_days": 252,
+        "min_news_days": 5,
+        "news_sufficient": true,
+        "news_first_available": "2023-02-08T05:00:00+00:00",
+        "news_last_available": "2025-12-29T05:00:00+00:00",
+        "blocked_reason": null,
+        "cutoff": "16:30 Asia/Jakarta for IDX; explicit verified close otherwise",
+        "sizing": "all-in fractional; no lot/margin/roll/tax model; no forced final liquidation"
+      }
+    },
+    {
+      "ticker": "GC=F",
+      "summary": {
+        "strategy": {
+          "total_return_pct": 5.34143134904419,
+          "cagr_pct": 1.8144071626385243,
+          "volatility_pct": 11.336609626485243,
+          "sharpe_ratio": -0.30469154120545344,
+          "max_drawdown_pct": -26.073248723548915,
+          "final_value": 10534143.13490442,
+          "trades": 72,
+          "fees": 691898.6604508158,
+          "slippage_cost": 345949.72322324803,
+          "net_cost": 1037848.3836740638
+        },
+        "buy_and_hold": {
+          "total_return_pct": 49.46001686811152,
+          "cagr_pct": 14.896745086832198,
+          "volatility_pct": 23.479004621917806,
+          "sharpe_ratio": 0.4394008273178447,
+          "max_drawdown_pct": -32.56825365728251,
+          "final_value": 14946001.686811153,
+          "trades": 1,
+          "fees": 9990.009990009992,
+          "slippage_cost": 4992.508740634346,
+          "net_cost": 14982.518730644339
+        }
+      },
+      "methodology": {
+        "proxy_simulation": true,
+        "fee_bps": 10.0,
+        "slippage_bps": 5.0,
+        "news_days": 252,
+        "min_news_days": 5,
+        "news_sufficient": true,
+        "news_first_available": "2023-02-08T05:00:00+00:00",
+        "news_last_available": "2025-12-29T05:00:00+00:00",
+        "blocked_reason": null,
+        "cutoff": "16:30 Asia/Jakarta for IDX; explicit verified close otherwise",
+        "sizing": "all-in fractional; no lot/margin/roll/tax model; no forced final liquidation"
+      }
+    }
+  ],
+  "release_status": "candidate; human sentiment evaluation pending"
+}

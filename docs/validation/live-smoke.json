@@ -1,0 +1,135 @@
+{
+  "tested_at_utc": "2026-12-21T05:25Z",
+  "mode": "LIVE market, never demo",
+  "cache_disclosure": "Archive disk cache may be used within six-hour TTL; no claim every archive was downloaded again.",
+  "provider_result": {
+    "prices": {
+      "saved": {
+        "BBRI.JK": 31,
+        "BMRI.JK": 31,
+        "BBCA.JK": 31,
+        "GC=F": 31,
+        "^JKSE": 31,
+        "USDIDR=X": 31
+      },
+      "errors": {},
+      "units": {
+        "BBCA.JK": "IDR/share",
+        "BBRI.JK": "IDR/share",
+        "BMRI.JK": "IDR/share",
+        "^JKSE": "index points",
+        "GC=F": "IDR/troy ounce",
+        "USDIDR=X": "IDR/USD"
+      },
+      "sources": {
+        "BBRI.JK": {
+          "source": "Aethereal (mirror Yahoo Finance)",
+          "source_url": "https://dataset.aethereal.top/datasets/idx-stock-prices",
+          "source_symbol": "BBRI",
+          "price_basis": "adjusted_close"
+        },
+        "BMRI.JK": {
+          "source": "Aethereal (mirror Yahoo Finance)",
+          "source_url": "https://dataset.aethereal.top/datasets/idx-stock-prices",
+          "source_symbol": "BMRI",
+          "price_basis": "adjusted_close"
+        },
+        "BBCA.JK": {
+          "source": "Aethereal (mirror Yahoo Finance)",
+          "source_url": "https://dataset.aethereal.top/datasets/idx-stock-prices",
+          "source_symbol": "BBCA",
+          "price_basis": "adjusted_close"
+        },
+        "GC=F": {
+          "source": "Aethereal (mirror Yahoo Finance) \u00d7 Aethereal (mirror Yahoo Finance)",
+          "source_url": "https://dataset.aethereal.top/datasets/commodity-prices",
+          "source_symbol": "GC=F \u00d7 USD/IDR",
+          "price_basis": "futures_close \u00d7 fx_close"
+        },
+        "^JKSE": {
+          "source": "Aethereal (mirror Yahoo Finance)",
+          "source_url": "https://dataset.aethereal.top/datasets/global-indices",
+          "source_symbol": "^JKSE",
+          "price_basis": "index_close"
+        },
+        "USDIDR=X": {
+          "source": "Aethereal (mirror Yahoo Finance)",
+          "source_url": "https://dataset.aethereal.top/datasets/fx-rates",
+          "source_symbol": "IDR=X",
+          "price_basis": "fx_close"
+        }
+      }
+    },
+    "news": {
+      "saved": {
+        "BBCA.JK": 5,
+        "BBRI.JK": 5,
+        "BMRI.JK": 5,
+        "^JKSE": 5,
+        "GC=F": 5
+      },
+      "fetched": {
+        "BBCA.JK": 5,
+        "BBRI.JK": 5,
+        "BMRI.JK": 5,
+        "^JKSE": 5,
+        "GC=F": 5
+      },
+      "errors": {}
+    }
+  },
+  "native_observations": [
+    {
+      "ticker": "BBCA.JK",
+      "observations": 31,
+      "first_observed": "2026-11-06",
+      "last_observed": "2026-12-18",
+      "unverified_sessions": 0,
+      "last_fetched": "2026-12-21T05:25:29.879669+00:00"
+    },
+    {
+      "ticker": "BBRI.JK",
+      "observations": 31,
+      "first_observed": "2026-11-06",
+      "last_observed": "2026-12-18",
+      "unverified_sessions": 0,
+      "last_fetched": "2026-12-21T05:25:29.778751+00:00"
+    },
+    {
+      "ticker": "BMRI.JK",
+      "observations": 31,
+      "first_observed": "2026-11-06",
+      "last_observed": "2026-12-18",
+      "unverified_sessions": 0,
+      "last_fetched": "2026-12-21T05:25:29.830583+00:00"
+    },
+    {
+      "ticker": "GC=F",
+      "observations": 30,
+      "first_observed": "2026-11-06",
+      "last_observed": "2026-12-18",
+      "unverified_sessions": 30,
+      "last_fetched": "2026-12-21T05:25:29.932578+00:00"
+    },
+    {
+      "ticker": "USDIDR=X",
+      "observations": 31,
+      "first_observed": "2026-11-06",
+      "last_observed": "2026-12-18",
+      "unverified_sessions": 31,
+      "last_fetched": "2026-12-21T05:25:30.023211+00:00"
+    },
+    {
+      "ticker": "^JKSE",
+      "observations": 31,
+      "first_observed": "2026-11-06",
+      "last_observed": "2026-12-18",
+      "unverified_sessions": 0,
+      "last_fetched": "2026-12-21T05:25:29.975114+00:00"
+    }
+  ],
+  "sqlite_integrity": "ok",
+  "direct_yahoo": "not exercised; alternatives succeeded",
+  "frankfurter": "not selected; archive FX fallback succeeded",
+  "latest_quotes": "not included in this ingestion smoke"
+}
